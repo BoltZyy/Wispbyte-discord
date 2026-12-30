@@ -4,7 +4,6 @@ const { DEFAULT_SYSTEM_PROMPT, OWNER_IMPERSONATOR_CONTEXT, OWNER_SESSION_CONTINU
 const { buildProviderModelPlan, generateWithFallback } = require('../ai/router');
 const { conversations } = require('../core/conversations');
 const { OWNER_ID, isOwnerSessionActive, markOwnerRecognized, ownerTriggerRegex } = require('../core/owner');
-const { RATE_LIMIT_MAX_HITS, isRateLimited } = require('../core/rateLimit');
 const { splitMessage, stripBotMention } = require('../core/text');
 const { blocklist, modelConfig, responders } = require('../storage/state');
 
@@ -41,7 +40,8 @@ async function fetchRepliedBotContext(message, client) {
 }
 
 function registerMessageHandler(client, providers, config) {
-  const { prefix, systemPrompt, wordFilter } = config;
+  const { prefix, systemPrompt, wordFilter, policy } = config;
+  if (!policy) throw new Error('registerMessageHandler: policy wajib diisi');
   const effectiveSystemPrompt = systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
 
   client.on('messageCreate', async (message) => {
@@ -95,10 +95,11 @@ function registerMessageHandler(client, providers, config) {
         return;
       }
 
-      // Rate limit tidak berlaku untuk owner sah — validasi ID, bukan klaim teks,
-      // jadi ini tidak bisa ditembus dengan mengetik "gw BoltZy" dari akun lain.
-      if (!isRealOwner && isRateLimited(message.author.id)) {
-        await message.reply(`⏳ Terlalu banyak permintaan. Coba lagi sebentar (maks ${RATE_LIMIT_MAX_HITS}x/menit).`);
+      // Gerbang kebijakan tunggal: konteks server, kill switch, tier, batas pemakaian.
+      // Owner dikenali lewat ID (isRealOwner), bukan klaim teks.
+      const decision = policy.evaluate({ guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner });
+      if (!decision.allowed) {
+        await message.reply(decision.message);
         return;
       }
 
@@ -118,7 +119,12 @@ function registerMessageHandler(client, providers, config) {
       try {
         const replyContext = await fetchRepliedBotContext(message, client);
         const callSystemPrompt = withContextNote(effectiveSystemPrompt, [ownerContextNote, replyContext]);
-        const plan = buildProviderModelPlan(providers, modelConfig);
+        const enabled = providers.filter((p) => !decision.disabledProviders.includes(p.type));
+        if (enabled.length === 0) {
+          await message.reply('⚠️ Tidak ada provider AI yang aktif saat ini.');
+          return;
+        }
+        const plan = buildProviderModelPlan(enabled, modelConfig);
 
         if (plan.length === 0) {
           await message.reply('⚠️ Tidak ada model yang bisa dicoba (cek PROVIDER_MODEL_TIERS / provider terkonfigurasi).');
@@ -131,7 +137,8 @@ function registerMessageHandler(client, providers, config) {
           ({ providerId: pid, modelId: mid, attempt, error }) => {
             if (error) console.warn(`[AI] Attempt #${attempt} via "${pid}/${mid}" failed${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
             else       console.log(`[AI] Attempt #${attempt} using "${pid}/${mid}"`);
-          }
+          },
+          { beforeAttempt: policy.gate(decision) }
         );
 
         conversations.append(message.channel.id, message.author.id, userMessage, text);
@@ -142,6 +149,10 @@ function registerMessageHandler(client, providers, config) {
       }
 
     } catch (error) {
+      if (error?.code === 'AI_BLOCKED') {
+        await message.reply(error.message).catch(() => {});
+        return;
+      }
       console.error('[MessageHandler] Error:', error);
       await message.reply('Maaf, semua layanan AI sedang bermasalah. Coba lagi beberapa saat ya 🙏').catch(() => {});
     }

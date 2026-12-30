@@ -18,6 +18,9 @@ const { registerMessageHandler } = require('./discord/messages');
 const { startActivityRotation } = require('./discord/presence');
 const { OWNER_ID } = require('./core/owner');
 const { initStorage } = require('./storage');
+const { createKillSwitch } = require('./ai/killSwitch');
+const { createPolicy } = require('./ai/policy');
+const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { modelConfig, welcomeConfig } = require('./storage/state');
 
 /* =========================================================================
@@ -50,6 +53,16 @@ async function main() {
   // kalau gagal, storage = null dan fitur AI tetap berjalan.
   const storage = initStorage();
   if (storage) process.once('exit', () => { try { storage.close(); } catch { /* sudah tertutup */ } });
+
+  // Kill switch & kebijakan AI. Mode dibaca dari database; database tidak terbaca = AI berhenti (fail-closed).
+  const killSwitch = createKillSwitch({ storage });
+  const policy = createPolicy({ storage, killSwitch, ownerGuildId: process.env.OWNER_GUILD_ID });
+  try {
+    console.log(`[AI] Mode saat start: ${killSwitch.getMode()}`);
+  } catch (err) {
+    console.error(`[AI] Mode tidak bisa dibaca (${err.message}) — AI dinonaktifkan (fail-closed).`);
+  }
+  const system = createSystem({ killSwitch, ownerId: OWNER_ID });
 
   const client = new Client({
     intents: [
@@ -88,11 +101,12 @@ async function main() {
   const bannedWords = createBannedWords({ storage });
   const wordFilter = createWordFilter({ storage, bannedWords });
   wordFilter.register(client); // edit pesan (messageUpdate)
-  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify });
+  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system });
   registerMessageHandler(client, providers, {
     prefix:       process.env.COMMAND_PREFIX || '!tanya',
     systemPrompt: process.env.SYSTEM_PROMPT  || process.env.Personality,
     wordFilter,
+    policy,
   });
 
   client.once(Events.ClientReady, async () => {
@@ -103,7 +117,7 @@ async function main() {
     const rest = new REST({ version: '10' }).setToken(token);
     try {
       console.log('Refreshing application (/) commands...');
-      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList()] });
+      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList(), ...buildSystemCommandList()] });
       console.log('Successfully reloaded application (/) commands.');
     } catch (error) {
       console.error('Failed to register slash commands:', error);

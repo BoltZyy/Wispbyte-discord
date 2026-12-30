@@ -126,6 +126,9 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
     }
 
     const { provider, modelId } = plan[i];
+    // Gerbang (kill switch / provider nonaktif) SEBELUM percobaan. Melempar = hentikan seluruh rantai;
+    // false = lewati entri ini. Percobaan yang sudah berjalan tidak dibatalkan oleh gerbang.
+    if (options.beforeAttempt && options.beforeAttempt({ provider, modelId }) === false) continue;
     attemptNo++;
     const timeoutMs  = Math.min(attemptTimeoutMs, remaining);
     const controller = new AbortController();

@@ -17,6 +17,7 @@ const { buildVerificationCommandList } = require('../src/discord/verification');
 const { buildBannedWordCommandList } = require('../src/discord/bannedWords');
 const { buildModpassCommandList } = require('../src/discord/wordFilter');
 const { buildSoftbanVerifyCommandList } = require('../src/discord/softbanVerify');
+const { buildSystemCommandList } = require('../src/discord/system');
 
 const providers = bot.buildProviderRegistry({ GEMINI_KEY_1: 'x', GEMINI_KEY_2: 'x', GROQ_KEY: 'x', OPENROUTER_KEY: 'x' });
 assert.deepEqual(providers.map((p) => p.id), ['gemini-1', 'gemini-2', 'groq-1', 'openrouter-1']);
@@ -39,6 +40,9 @@ const passCommands = buildModpassCommandList(); // validasi builder asli
 assert.deepEqual(passCommands[0].options.map((o) => o.name), ['list', 'info', 'revoke']);
 const sbCommands = buildSoftbanVerifyCommandList(); // validasi builder asli
 assert.deepEqual(sbCommands[0].options.map((o) => o.name), ['start', 'approve', 'reject', 'cancel', 'status']);
+const sysCommands = buildSystemCommandList(); // validasi builder asli: subcommand dan pilihan provider
+assert.deepEqual(sysCommands.map((c) => c.name), ['system']);
+assert.deepEqual(sysCommands[0].options.map((o) => o.name), ['status', 'pause', 'public-shutdown', 'shutdown', 'resume', 'provider-disable', 'provider-enable']);
 for (const c of commands) assert.ok(c.name && c.description, `command tanpa nama/deskripsi: ${JSON.stringify(c).slice(0, 80)}`);
 
 // Database SQLite (node:sqlite bawaan Node) di folder sementara: buka, tulis, baca, tutup.
@@ -55,4 +59,4 @@ assert.equal(storage.settings.get('G', 'k'), 1);
 storage.close();
 fs.rmSync(dir, { recursive: true, force: true });
 
-console.log(`OK — ${providers.length} provider, ${commands.length} + ${modCommands.length} + ${verifyCommands.length} + ${bwCommands.length} + ${passCommands.length} + ${sbCommands.length} slash command, event ready = "${Events.ClientReady}", SQLite OK`);
+console.log(`OK — ${providers.length} provider, ${commands.length} + ${modCommands.length} + ${verifyCommands.length} + ${bwCommands.length} + ${passCommands.length} + ${sbCommands.length} + ${sysCommands.length} slash command, event ready = "${Events.ClientReady}", SQLite OK`);

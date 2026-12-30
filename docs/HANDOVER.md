@@ -319,3 +319,16 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - Default client: tidak mem-ping `@everyone`/role.
 - `ws` dinaikkan di lockfile. Tes: 189 lulus (sandbox). Belum diuji live.
 - TERTUNDA: hapus default `OWNER_ID` di `src/core/owner.js` setelah env diisi di Wispbyte.
+
+---
+
+## Tahap B — Kill switch & kebijakan AI
+
+- Mode AI (`ai.mode` di `guild_settings`, scope `_system`): `normal`, `pause`, `public_shutdown`, `global_shutdown`. Disimpan di SQLite; restart tidak mengaktifkan AI kembali.
+- Provider nonaktif: `provider.disabled` (gemini/groq/openrouter).
+- Perintah `/system` khusus owner: `status`, `pause`, `public-shutdown`, `shutdown` (konfirmasi tombol), `resume` (konfirmasi tombol), `provider-disable`, `provider-enable`. Konfirmasi sekali pakai, 60 detik.
+- Tier server: owner (`OWNER_GUILD_ID`), authorized (`guild_settings ai.tier = authorized`, diisi tahap D), public (default).
+- Batas per menit: owner `OWNER_USER_RPM` (60), member `PUBLIC_USER_RPM` (2). Kuota harian belum ada (tahap C).
+- Fail-closed: database tidak terbaca = AI berhenti. DM tidak mendapat AI.
+- Gerbang router: dicek sebelum setiap percobaan provider. Percobaan yang sudah berjalan tidak dibatalkan.
+- Tes: `test/killswitch.test.js`, `test/system.test.js`. Sandbox: 210/210 lulus, smoke paket asli OK. Belum diuji live.

@@ -380,7 +380,7 @@ const fakeInteraction = (sub, getString, replies) => ({
   reply: async (o) => { replies.push(o); },
 });
 
-test('smoke: main() login, wiring event, registrasi 11 slash command', async () => {
+test('smoke: main() login, wiring event, registrasi 11 command inti + modul lain (termasuk /system)', async () => {
   Object.assign(process.env, { DISCORD_TOKEN: 'TOK', GEMINI_KEY_1: 'g', GROQ_KEY: 'q' });
   rec.clients.length = 0; rec.restPut.length = 0;
   await bot.main();
@@ -390,10 +390,10 @@ test('smoke: main() login, wiring event, registrasi 11 slash command', async () 
   assert.equal(typeof c.once_[discordStub.Events.ClientReady], 'function');
   assert.equal(c.once_.ready, undefined, 'tidak boleh lagi memakai event \'ready\' yang deprecated');
   await c.once_[discordStub.Events.ClientReady]();
-  // 11 command inti + 5 command moderasi + 1 verification + 1 banned-word + 1 modpass + 1 softban-verify.
+  // 11 command inti + 5 moderasi + 1 verification + 1 banned-word + 1 modpass + 1 softban-verify + 1 system.
   const names = rec.restPut[0].map((c) => c.find((e) => e[0] === 'setName')[1][0]);
-  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify']);
-  assert.equal(rec.restPut[0].length, 20);
+  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify', 'system']);
+  assert.equal(rec.restPut[0].length, 21);
   // Golden: definisi 11 slash command inti harus identik dengan versi sebelum modularisasi.
   const goldenPath = path.join(__dirname, 'fixtures', 'commands.golden.json');
   const actual = JSON.stringify(rec.restPut[0].slice(0, 11), null, 2) + '\n';
@@ -416,7 +416,7 @@ test('smoke: startup membuka database SQLite di folder data/ proyek dan mencatat
   assert.match(logs, /\[DB\] SQLite siap: .*ovelia\.sqlite \(schema v\d+, journal=wal, start ke-\d+\)/);
   assert.ok(fs.existsSync(path.join(tmp, 'data', 'ovelia.sqlite')), 'file database harus berada di data/ pada root proyek');
 });
-test('smoke: database gagal dibuka -> bot tetap start dan login (fitur AI tidak terganggu)', async () => {
+test('smoke: database gagal dibuka -> bot tetap start dan login, AI berhenti (fail-closed)', async () => {
   const saved = process.env.DB_PATH;
   process.env.DB_PATH = path.join('index.js', 'tidak-bisa.sqlite'); // induknya file biasa -> gagal
   const before = rec.clients.length;
