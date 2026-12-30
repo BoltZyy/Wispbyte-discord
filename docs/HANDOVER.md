@@ -307,3 +307,15 @@ unzip -o /storage/emulated/0/Download/claude/<zip> -d ~/Ovelia
 ---
 
 *Dokumen ini dibuat dari kondisi kode aktual (daftar berkas, migrasi, env, kunci pengaturan, aksi audit, dan komponen diekstrak langsung dari repositori) dan dari keputusan selama sesi. Bila kode berubah, perbarui dokumen ini bersamaan dengan zip.*
+
+---
+
+## Tahap A — Hardening (30 Des 2026)
+
+Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana publik" di atas).
+- Backup: hanya owner bot di server utama (`OWNER_GUILD_ID`); kosong = nonaktif.
+- Data global (welcome, auto-responder, blocklist): command-nya khusus owner bot.
+- `/echo`: owner, atau izin Kick/Ban Members. `@everyone`/role hanya bila pemakai punya Mention Everyone.
+- Default client: tidak mem-ping `@everyone`/role.
+- `ws` dinaikkan di lockfile. Tes: 189 lulus (sandbox). Belum diuji live.
+- TERTUNDA: hapus default `OWNER_ID` di `src/core/owner.js` setelah env diisi di Wispbyte.

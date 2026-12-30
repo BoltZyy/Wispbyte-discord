@@ -61,6 +61,8 @@ async function main() {
     // Partials.Message: cache pesan dimatikan, jadi tanpa ini event messageUpdate (edit pesan) tidak pernah terkirim
     // dan edit bisa melewati filter kata terlarang.
     partials: [Partials.Channel, Partials.Message],
+    // Default seluruh pesan bot: tidak pernah mem-ping @everyone/@here atau role.
+    allowedMentions: { parse: ['users'], repliedUser: true },
     makeCache: Options.cacheWithLimits({
       GuildMemberManager: 0,   // jangan cache member sama sekali
       MessageManager: 0,       // jangan cache pesan

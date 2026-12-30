@@ -1,13 +1,16 @@
 'use strict';
 
 const {
-  ActionRowBuilder, EmbedBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
+  ActionRowBuilder, EmbedBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
 const { getAllTierModels, isKnownModelOverride } = require('../ai/models');
 const { conversations } = require('../core/conversations');
 const { OWNER_ID } = require('../core/owner');
 const { formatWelcomeMessage } = require('../core/text');
 const { blocklist, modelConfig, responders, saveBlocklist, saveModelConfig, saveResponders, saveWelcomeConfig, welcomeConfig } = require('../storage/state');
+
+// Command yang mengubah/membaca data GLOBAL (dipakai semua server): khusus owner bot.
+const OWNER_ONLY_COMMANDS = new Set(['setwelcome', 'testwelcome', 'create', 'edit', 'list', 'delete', 'blockuser', 'unblockuser']);
 
 function registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify } = {}) {
   client.on('interactionCreate', async (interaction) => {
@@ -44,6 +47,11 @@ function registerInteractionHandler(client, providers, { moderation, verificatio
 
       if (interaction.isChatInputCommand()) {
         const cmd = interaction.commandName;
+
+        if (OWNER_ONLY_COMMANDS.has(cmd) && interaction.user.id !== OWNER_ID) {
+          await interaction.reply({ content: '❌ Command ini khusus untuk owner bot.', flags: MessageFlags.Ephemeral });
+          return;
+        }
 
         if (cmd === 'model') {
           // ── Owner-only gate: validasi ID manual, bukan lewat Discord permission ──
@@ -151,8 +159,17 @@ function registerInteractionHandler(client, providers, { moderation, verificatio
         }
 
         if (cmd === 'echo') {
+          const perms = interaction.memberPermissions;
+          const allowed = interaction.user.id === OWNER_ID
+            || Boolean(perms?.has(PermissionFlagsBits.KickMembers) || perms?.has(PermissionFlagsBits.BanMembers));
+          if (!allowed) {
+            await interaction.reply({ content: '❌ /echo butuh izin Kick Members atau Ban Members.', flags: MessageFlags.Ephemeral });
+            return;
+          }
           const text = interaction.options.getString('text');
-          await interaction.channel.send(text);
+          // @everyone / role hanya ikut mem-ping kalau pemakai memang punya izin Mention Everyone.
+          const parse = perms?.has(PermissionFlagsBits.MentionEveryone) ? ['users', 'roles', 'everyone'] : ['users'];
+          await interaction.channel.send({ content: text, allowedMentions: { parse } });
           await interaction.reply({ content: 'Message sent!', flags: MessageFlags.Ephemeral });
           return;
         }
@@ -306,6 +323,10 @@ function registerInteractionHandler(client, providers, { moderation, verificatio
       }
 
       if (interaction.isModalSubmit()) {
+        if (/^(create|edit):/.test(interaction.customId) && interaction.user.id !== OWNER_ID) {
+          await interaction.reply({ content: '❌ Command ini khusus untuk owner bot.', flags: MessageFlags.Ephemeral });
+          return;
+        }
         const [action, trigger] = interaction.customId.split(':');
         const responseContent = interaction.fields.getTextInputValue('response');
 

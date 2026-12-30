@@ -83,7 +83,7 @@ function world({ withModlog = true, modOpts = {}, clock } = {}) {
   const modMember = member('MOD1', 10);
   const guild = fakeGuild({ members: [modMember, member('U_LOW', 1), member('U_HIGH', 10), member('GUILDOWNER', 99)], channels: [modlog, backupCh] });
   if (withModlog) storage.settings.set('G1', 'modlog.channelId', 'CH_LOG');
-  const moderation = createModeration({ storage, ownerId: 'BOTOWNER', log: silent, now: clock, ...modOpts });
+  const moderation = createModeration({ storage, ownerId: 'BOTOWNER', homeGuildId: 'G1', log: silent, now: clock, ...modOpts });
   const warnAs = (userId, targetId, reason = 'spam', perm = perms(P.ModerateMembers), mem = modMember) =>
     fakeInteraction({ command: 'warn', userId, guild, member: mem, perm, opts: { user: { id: targetId, bot: false }, reason } });
   return { storage, modlog, backupCh, guild, modMember, moderation, warnAs };
@@ -245,8 +245,8 @@ test('modconfig: izin ManageGuild diperiksa; channel valid disimpan + audit; cha
   assert.equal(w.storage.settings.get('G1', 'modlog.channelId'), 'CH_LOG', 'channel tidak valid tidak boleh mengubah konfigurasi');
 
   const noAttach = fakeChannel('NOATT', { botPerms: perms(P.ViewChannel, P.SendMessages) });
-  const bad = cfg('backup-channel', noAttach); await w.moderation.handle(bad); assert.match(said(bad), /Lampirkan File/);
-  const good = cfg('backup-channel', w.backupCh); await w.moderation.handle(good);
+  const bad = cfg('backup-channel', noAttach); bad.user.id = 'BOTOWNER'; await w.moderation.handle(bad); assert.match(said(bad), /Lampirkan File/);
+  const good = cfg('backup-channel', w.backupCh); good.user.id = 'BOTOWNER'; await w.moderation.handle(good);
   assert.match(said(good), /Channel backup diatur ke <#CH_BK>.*PRIVAT/s);
 
   const show = cfg('show'); await w.moderation.handle(show);
@@ -263,14 +263,14 @@ test('modconfig: gagal mengambil anggota bot (fetchMe error) -> pesan error umum
 });
 
 /* ---------------- backup ---------------- */
-test('backup: hanya owner bot / pemilik server; wajib ada channel; sukses mengirim lampiran gzip yang bisa dipulihkan', async () => {
+test('backup: hanya owner bot di server utama; wajib ada channel; sukses mengirim lampiran gzip yang bisa dipulihkan', async () => {
   const w = world(); const copyTo = path.join(tmpDir(), 'dikirim.sqlite.gz'); let existedDuringSend = false;
   w.backupCh.send = async (m) => { existedDuringSend = fs.existsSync(m.files[0].attachment); fs.copyFileSync(m.files[0].attachment, copyTo); w.backupCh.sent.push(m); };
   await w.moderation.handle(w.warnAs('MOD1', 'U_LOW', 'ikut di backup'));
   const run = (userId) => fakeInteraction({ command: 'backup', userId, guild: w.guild, member: w.modMember, perm: perms(P.ManageGuild) });
 
   const stranger = run('MOD1'); await w.moderation.handle(stranger);
-  assert.match(said(stranger), /Hanya owner bot atau pemilik server/);
+  assert.match(said(stranger), /hanya untuk owner bot/);
   const noChannel = run('BOTOWNER'); await w.moderation.handle(noChannel);
   assert.match(said(noChannel), /Channel backup belum diatur/);
 
@@ -291,7 +291,8 @@ test('backup: hanya owner bot / pemilik server; wajib ada channel; sukses mengir
   db.close();
 
   const guildOwnerRun = run('GUILDOWNER'); await w.moderation.handle(guildOwnerRun);
-  assert.match(said(guildOwnerRun), /Backup terkirim/);
+  assert.match(said(guildOwnerRun), /hanya untuk owner bot/);
+  assert.equal(w.backupCh.sent.length, 1);
 });
 test('backup: terlalu besar atau pengiriman gagal -> tidak ada sukses palsu, audit "failed", lastAt tidak berubah, berkas sementara terhapus', async () => {
   const big = world({ modOpts: { backupMaxBytes: 10 } });
@@ -422,4 +423,15 @@ test('repo warnings: validasi, urutan, filter aktif, remove atomik, isolasi serv
   assert.equal(r.get('G1', a.id).removedReason, 'oops');
   assert.equal(r.countActive('G1', 'U'), 1);
   db.close();
+});
+
+test('backup: server lain dan OWNER_GUILD_ID kosong selalu ditolak (termasuk jalur terjadwal)', async () => {
+  for (const homeGuildId of ['SERVER_LAIN', '']) {
+    const w = world({ modOpts: { homeGuildId } });
+    w.storage.settings.set('G1', 'backup.channelId', 'CH_BK');
+    const r = await w.moderation.runBackup({ guild: w.guild, trigger: 'manual', actorId: 'BOTOWNER' });
+    assert.equal(r.ok, false);
+    assert.deepEqual(await w.moderation.checkScheduledBackups({ guilds: { cache: new Map([['G1', w.guild]]) } }), []);
+    assert.equal(w.backupCh.sent.length, 0);
+  }
 });

@@ -386,7 +386,7 @@
     [
       "setDescription",
       [
-        "Send a database backup to the backup channel (bot owner / server owner only)"
+        "Send a database backup to the backup channel (bot owner only, main server)"
       ]
     ],
     [

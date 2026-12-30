@@ -5,7 +5,7 @@ const {
   ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
 } = require('discord.js');
 const { createCompressedBackup } = require('../storage/backup');
-const { botCanSendIn, checkTargetHierarchy, hasGuildPermission, isGuildOwner } = require('./permissions');
+const { botCanSendIn, checkTargetHierarchy, hasGuildPermission } = require('./permissions');
 
 /**
  * Moderasi (tahap 2): /warn, /warnings, /warning-remove, /modconfig, /backup.
@@ -42,7 +42,7 @@ function buildModerationCommandList() {
       .addSubcommand((s) => s.setName('backup-channel').setDescription('Set the (private!) database backup channel')
         .addChannelOption((o) => o.setName('channel').setDescription('Text channel').setRequired(true).addChannelTypes(ChannelType.GuildText)))
       .addSubcommand((s) => s.setName('show').setDescription('Show the current moderation configuration')),
-    new SlashCommandBuilder().setName('backup').setDescription('Send a database backup to the backup channel (bot owner / server owner only)')
+    new SlashCommandBuilder().setName('backup').setDescription('Send a database backup to the backup channel (bot owner only, main server)')
       .setDefaultMemberPermissions(P.ManageGuild),
   ].map((c) => c.toJSON());
 }
@@ -57,6 +57,7 @@ const ts = (ms, style = 'd') => `<t:${Math.floor(ms / 1000)}:${style}>`;
  */
 function createModeration({
   storage, ownerId, now = Date.now, log = console, env = process.env,
+  homeGuildId = env.OWNER_GUILD_ID,
   backupMaxBytes = (Number(env.BACKUP_MAX_MB) || 8) * MB,
   backupIntervalMs = (env.BACKUP_INTERVAL_HOURS === undefined || env.BACKUP_INTERVAL_HOURS === '' || Number.isNaN(Number(env.BACKUP_INTERVAL_HOURS))
     ? 24 : Number(env.BACKUP_INTERVAL_HOURS)) * 3600 * 1000,
@@ -64,6 +65,12 @@ function createModeration({
   backupTimeoutMs = (Number(env.BACKUP_TIMEOUT_SECONDS) || 120) * 1000,
   createBackup = createCompressedBackup,
 } = {}) {
+  // Backup berisi SELURUH database (semua server): hanya owner bot, hanya di server utama.
+  // OWNER_GUILD_ID kosong = backup nonaktif (gagal-tertutup).
+  const isHomeGuild = (id) => Boolean(homeGuildId) && String(id) === String(homeGuildId).trim();
+  const canManageBackup = (i) => String(i.user.id) === String(ownerId) && isHomeGuild(i.guild.id);
+  const MSG_BACKUP_DENIED = '❌ Backup hanya untuk owner bot di server utama (env OWNER_GUILD_ID).';
+  if (storage && !homeGuildId) log.warn('[Backup] OWNER_GUILD_ID belum diisi — backup manual dan terjadwal dinonaktifkan.');
   const reply = (i, content) => (i.replied || i.deferred
     ? i.editReply({ content, allowedMentions: NO_MENTIONS })
     : i.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NO_MENTIONS }));
@@ -160,6 +167,8 @@ function createModeration({
       ].join('\n'));
     }
 
+    if (sub === 'backup-channel' && !canManageBackup(i)) return reply(i, MSG_BACKUP_DENIED);
+
     const channel = i.options.getChannel('channel', true);
     if (!channel.isTextBased?.() || channel.guildId !== guildId) return reply(i, '❌ Pilih channel teks di server ini.');
     const extra = sub === 'backup-channel' ? [PermissionFlagsBits.AttachFiles] : [];
@@ -187,6 +196,7 @@ function createModeration({
   async function backupSteps({ guild, trigger, actorId }, state) {
     let file;
     try {
+      if (!isHomeGuild(guild.id)) throw new Error('backup hanya untuk server utama (OWNER_GUILD_ID)');
       const channelId = storage.settings.get(guild.id, 'backup.channelId');
       if (!channelId) throw new Error('channel backup belum diatur');
       const channel = await guild.channels.fetch(channelId).catch(() => null);
@@ -239,8 +249,7 @@ function createModeration({
   }
 
   async function handleBackup(i) {
-    const allowed = String(i.user.id) === String(ownerId) || isGuildOwner(i);
-    if (!allowed) return reply(i, '❌ Hanya owner bot atau pemilik server yang boleh menjalankan backup.');
+    if (!canManageBackup(i)) return reply(i, MSG_BACKUP_DENIED);
     if (!storage.settings.get(i.guild.id, 'backup.channelId')) {
       return reply(i, '❌ Channel backup belum diatur. Gunakan `/modconfig backup-channel` dulu.');
     }
@@ -255,7 +264,7 @@ function createModeration({
     if (!storage || !(backupIntervalMs > 0)) return [];
     const results = [];
     for (const guild of client.guilds.cache.values()) {
-      if (!storage.settings.get(guild.id, 'backup.channelId')) continue;
+      if (!isHomeGuild(guild.id) || !storage.settings.get(guild.id, 'backup.channelId')) continue;
       const t = now();
       if (t - storage.settings.get(guild.id, 'backup.lastAt', 0) < backupIntervalMs) continue;
       if (failedAt.has(guild.id) && t - failedAt.get(guild.id) < backupRetryMs) continue;
