@@ -39,6 +39,7 @@ function buildSystemCommandList() {
       .addSubcommand((s) => s.setName('provider-enable').setDescription('[Owner] Aktifkan kembali satu provider AI')
         .addStringOption((o) => o.setName('provider').setDescription('Provider').setRequired(true).addChoices(...PROVIDER_CHOICES)))
       .addSubcommand((s) => s.setName('usage').setDescription('[Owner] Lihat pemakaian AI hari ini'))
+      .addSubcommand((s) => s.setName('health-reset').setDescription('[Owner] Hapus semua cooldown kesehatan provider'))
       .addSubcommand((s) => s.setName('trusted-add').setDescription('[Owner] Jadikan pengguna Trusted (tanpa kuota harian)')
         .addUserOption((o) => o.setName('user').setDescription('Pengguna').setRequired(true)))
       .addSubcommand((s) => s.setName('trusted-remove').setDescription('[Owner] Cabut status Trusted')
@@ -47,13 +48,20 @@ function buildSystemCommandList() {
   ].map((c) => c.toJSON());
 }
 
-function createSystem({ killSwitch, ownerId, usage = null, trusted = null, log = console, now = Date.now, confirmTtlMs = CONFIRM_TTL_MS }) {
+function createSystem({ killSwitch, ownerId, usage = null, trusted = null, health = null, log = console, now = Date.now, confirmTtlMs = CONFIRM_TTL_MS }) {
   const pending = new TtlStore({ now }); // token -> { mode, reason, actorId }, sekali pakai
 
   const isOwner = (i) => String(i.user.id) === String(ownerId);
   const reply = (i, content, extra = {}) => (i.deferred || i.replied
     ? i.editReply({ content, ...extra })
     : i.reply({ content, flags: MessageFlags.Ephemeral, ...extra }));
+
+  function healthLines() {
+    if (!health) return [];
+    const snap = health.snapshot();
+    if (!snap.length) return ['Kesehatan provider: normal (tidak ada cooldown)'];
+    return ['Kesehatan provider:', ...snap.map((h) => `• ${h.id}: ${h.state}${h.cooldownRemainingMs ? ` ${Math.ceil(h.cooldownRemainingMs / 1000)} dtk` : ''} (${h.lastClass})`)];
+  }
 
   function statusText() {
     const mode = killSwitch.getMode();
@@ -62,6 +70,7 @@ function createSystem({ killSwitch, ownerId, usage = null, trusted = null, log =
       '⚙️ **Status AI**',
       `Mode: ${MODE_LABEL[mode]}`,
       `Provider nonaktif: ${disabled.length ? disabled.join(', ') : '(tidak ada)'}`,
+      ...healthLines(),
     ].join('\n');
   }
 
@@ -124,6 +133,12 @@ function createSystem({ killSwitch, ownerId, usage = null, trusted = null, log =
         return reply(i, `✅ Provider **${type}** ${enabled ? 'diaktifkan kembali' : 'dinonaktifkan'}.`);
       }
       if (sub === 'usage') return reply(i, usageText());
+      if (sub === 'health-reset') {
+        if (!health) throw new Error('modul kesehatan tidak aktif');
+        const n = health.reset();
+        log.log(`[AI] Cooldown kesehatan dihapus (${n} entri, oleh owner)`);
+        return reply(i, `✅ ${n} entri kesehatan provider dihapus. Semua provider dicoba lagi.`);
+      }
 
       if (sub === 'trusted-list') {
         if (!trusted) throw new Error('modul trusted tidak aktif');

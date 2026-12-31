@@ -215,3 +215,21 @@ test('/system trusted-add / trusted-list / trusted-remove: hanya owner, bot dito
   await s.sys.handle(rm);
   assert.equal(s.trusted.has('T1'), false);
 });
+
+test('/system status menampilkan kesehatan provider; health-reset menghapus cooldown', async () => {
+  const { createHealth } = require('../src/ai/health');
+  const health = createHealth({ log: silent });
+  const s = setup();
+  const sys = createSystem({ killSwitch: s.killSwitch, ownerId: OWNER, usage: s.usage, trusted: s.trusted, health, log: silent });
+  health.recordFailure('groq-1', 'm', Object.assign(new Error('x'), { status: 429 }));
+  const st = cmd({ sub: 'status' });
+  await sys.handle(st);
+  assert.match(st.replies[0].content, /groq-1: cooldown \d+ dtk \(rate_limit\)/);
+  const nonOwner = cmd({ userId: 'ADMIN', sub: 'health-reset' });
+  await sys.handle(nonOwner);
+  assert.equal(health.snapshot().length, 1);
+  const rs = cmd({ sub: 'health-reset' });
+  await sys.handle(rs);
+  assert.match(rs.replies[0].content, /1 entri/);
+  assert.equal(health.snapshot().length, 0);
+});

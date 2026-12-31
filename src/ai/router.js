@@ -79,6 +79,8 @@ function buildProviderModelPlan(providers, activeSelection) {
 //  - AI_TOTAL_TIMEOUT_MS   : batas total seluruh rantai fallback per pesan
 const AI_ATTEMPT_TIMEOUT_MS = Math.max(1000, Number(process.env.AI_ATTEMPT_TIMEOUT_MS) || 20000);
 const AI_TOTAL_TIMEOUT_MS   = Math.max(AI_ATTEMPT_TIMEOUT_MS, Number(process.env.AI_TOTAL_TIMEOUT_MS) || 60000);
+// Batas jumlah percobaan provider per pesan (biaya terbatas). Override: AI_MAX_ATTEMPTS.
+const AI_MAX_ATTEMPTS = Math.max(1, Math.floor(Number(process.env.AI_MAX_ATTEMPTS)) || 8);
 
 /**
  * isKeyError — true kalau error menandakan API key provider bermasalah
@@ -111,6 +113,9 @@ function isKeyError(error) {
 async function generateWithFallback(plan, systemPrompt, history, userMessage, onAttempt, options = {}) {
   const attemptTimeoutMs = options.attemptTimeoutMs ?? AI_ATTEMPT_TIMEOUT_MS;
   const totalTimeoutMs   = options.totalTimeoutMs   ?? AI_TOTAL_TIMEOUT_MS;
+  const maxAttempts      = options.maxAttempts      ?? AI_MAX_ATTEMPTS;
+  const health           = options.health;          // opsional: circuit breaker (src/ai/health.js)
+  let skippedByHealth = 0;
   const deadline = Date.now() + totalTimeoutMs;
   const errors = [];
   const badKeyProviders = new Set();
@@ -118,6 +123,7 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
 
   for (let i = 0; i < plan.length; i++) {
     if (badKeyProviders.has(plan[i].provider.id)) continue;
+    if (health && !health.isAvailable(plan[i].provider.id, plan[i].modelId)) { skippedByHealth++; continue; }
 
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
@@ -129,6 +135,10 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
     // Gerbang (kill switch / provider nonaktif) SEBELUM percobaan. Melempar = hentikan seluruh rantai;
     // false = lewati entri ini. Percobaan yang sudah berjalan tidak dibatalkan oleh gerbang.
     if (options.beforeAttempt && options.beforeAttempt({ provider, modelId }) === false) continue;
+    if (attemptNo >= maxAttempts) {
+      errors.push({ providerId: '-', modelId: '-', error: new Error(`batas ${maxAttempts} percobaan per pesan tercapai`) });
+      break;
+    }
     attemptNo++;
     const timeoutMs  = Math.min(attemptTimeoutMs, remaining);
     const controller = new AbortController();
@@ -144,15 +154,19 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
 
       const timeout = new Promise((_, reject) => {
         timer = setTimeout(() => {
-          reject(new Error(`timeout setelah ${timeoutMs}ms`));
+          const e = new Error(`timeout setelah ${timeoutMs}ms`);
+          e.cutShort = timeoutMs < attemptTimeoutMs; // dipotong sisa waktu total, bukan salah provider
+          reject(e);
           controller.abort();
         }, timeoutMs);
       });
 
       const text = await Promise.race([work, timeout]);
+      if (health) health.recordSuccess(provider.id, modelId);
       return { text, providerId: provider.id, modelId };
     } catch (error) {
       errors.push({ providerId: provider.id, modelId, error });
+      if (health && !error.cutShort) health.recordFailure(provider.id, modelId, error);
       if (onAttempt) onAttempt({ providerId: provider.id, modelId, attempt: attemptNo, error });
       if (isKeyError(error)) {
         badKeyProviders.add(provider.id);
@@ -165,6 +179,11 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
   }
 
   if (errors.length === 0) {
+    if (skippedByHealth > 0) {
+      const e = new Error('Semua provider yang tersedia sedang cooldown (circuit breaker).');
+      e.code = 'AI_UNAVAILABLE';
+      throw e;
+    }
     throw new Error('No provider/model succeeded (empty plan — cek konfigurasi provider & PROVIDER_MODEL_TIERS).');
   }
   throw new Error(`All AI provider/model combinations failed. Details: ${errors.map((e) => `${e.providerId}/${e.modelId}: ${e.error.message}`).join(' | ')}`);
@@ -173,4 +192,5 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
 module.exports = {
   buildProviderModelPlan,
   generateWithFallback,
+  isKeyError,
 };

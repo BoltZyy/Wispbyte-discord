@@ -26,6 +26,7 @@ const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { buildGuildCommandList, createGuildAdmin } = require('./discord/guild');
 const { buildTanyaCommandList, createTanya } = require('./discord/tanya');
 const { createAsk } = require('./ai/ask');
+const { createHealth } = require('./ai/health');
 const { createQuotaNotifier } = require('./discord/quotaNotice');
 const { DEFAULT_SYSTEM_PROMPT } = require('./ai/persona');
 const { modelConfig, welcomeConfig } = require('./storage/state');
@@ -77,7 +78,8 @@ async function main() {
   } catch (err) {
     console.error(`[AI] Kuota tidak bisa dibaca (${err.message}) — permintaan AI akan ditolak (fail-closed).`);
   }
-  const system = createSystem({ killSwitch, ownerId: OWNER_ID, usage, trusted });
+  const health = createHealth();
+  const system = createSystem({ killSwitch, ownerId: OWNER_ID, usage, trusted, health });
   const guildAdmin = createGuildAdmin({ storage, ownerId: OWNER_ID, ownerGuildId: process.env.OWNER_GUILD_ID });
 
   const client = new Client({
@@ -122,7 +124,7 @@ async function main() {
   const systemPromptValue = process.env.SYSTEM_PROMPT || process.env.Personality;
   const quotaNotifier = createQuotaNotifier();
   const effectivePrompt = systemPromptValue?.trim() || DEFAULT_SYSTEM_PROMPT;
-  const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt });
+  const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt, health });
   const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID });
 
   registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya });

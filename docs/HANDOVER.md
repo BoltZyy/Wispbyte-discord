@@ -368,3 +368,15 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - Entry `slash` tercatat di buku besar kuota.
 - Reservasi yang tidak pernah dijalankan (mis. gagal kirim "sedang mengetik") dikembalikan lewat `ask.abandon`.
 - Tes: `test/tanya.test.js`. Sandbox: 255/255 lulus.
+
+---
+
+## Tahap F — Kesehatan provider & circuit breaker
+
+- `src/ai/health.js` (di memori, reset saat restart): status healthy | degraded | cooldown | invalid_credential. Klasifikasi error: rate_limit (429), server (5xx/jaringan), timeout, quota (402), invalid_key (401/"API key"), model_unavailable (404), bad_request dan safety (tidak menghukum provider).
+- Cooldown: 429 = 60 dtk lalu berlipat (maks 15 mnt) sejak kegagalan pertama; 5xx = setelah 3 gagal beruntun (30 dtk, maks 5 mnt); timeout = setelah 2 gagal beruntun; key tidak valid = 15 mnt; model tidak tersedia = hanya model itu (10 mnt). Setelah cooldown, satu permintaan menjadi probe; sukses mereset penghitung.
+- Router (`generateWithFallback`): opsi `health` (lewati yang cooldown, catat sukses/gagal) dan `maxAttempts` (env `AI_MAX_ATTEMPTS`, default 8). Tanpa opsi itu perilaku lama tidak berubah. Timeout yang dipotong sisa waktu total tidak dihitung sebagai kesalahan provider.
+- Semua provider cooldown = tidak ada panggilan, pesan "sedang pemulihan", reservasi kuota DIBATALKAN (kuota kembali).
+- `/system status` menampilkan kesehatan provider; `/system health-reset` menghapus semua cooldown.
+- Belum ada: kesehatan per-model selain "model tidak tersedia", kemampuan modalitas (Vision, tahap G), kesehatan persisten lintas restart.
+- Tes: `test/health.test.js`. Sandbox: 266/266 lulus.
