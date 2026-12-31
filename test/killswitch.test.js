@@ -50,11 +50,11 @@ test('pause memblokir semua tier termasuk owner; global shutdown juga memblokir 
 
 test('public shutdown: server publik diblokir, owner guild dan authorized tetap jalan', () => {
   const s = setup();
-  s.storage.settings.set('AUTHGUILD', 'ai.tier', 'authorized');
+  s.storage.guilds.setStatus('100000000000000001', 'authorized', { actorId: OWNER });
   s.killSwitch.setMode('public_shutdown', { actorId: OWNER });
   assert.equal(s.policy.evaluate({ guildId: PUBLIC_G, userId: 'U1' }).message, MESSAGES.publicShutdown);
   assert.equal(s.policy.evaluate({ guildId: OG, userId: 'U1' }).allowed, true);
-  assert.equal(s.policy.evaluate({ guildId: 'AUTHGUILD', userId: 'U1' }).allowed, true);
+  assert.equal(s.policy.evaluate({ guildId: '100000000000000001', userId: 'U1' }).allowed, true);
 });
 
 test('DM tidak mendapat AI (tidak ada tier untuk dibatasi)', () => {

@@ -13,6 +13,7 @@ const { createPolicy } = require('../src/ai/policy');
 
 const silent = { log() {}, warn() {}, error() {} };
 const OG = 'HOME';
+const OWNER = 'OWNER1';
 const T0 = Date.UTC(2026, 11, 30, 12, 0, 0); // 2026-12-30 12:00 UTC
 
 function setup(env = {}, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelia-us-'))) {
@@ -63,15 +64,16 @@ test('default batas global 300; nilai env tidak valid/0 kembali ke default (tida
   assert.equal(setup({ GLOBAL_DAILY_REQUEST_LIMIT: 'abc' }).usage.limits.global, 300);
 });
 
-test('server authorized: batas bawaan 50, atau ai.dailyLimit milik server', () => {
+test('server authorized: batas bawaan 50, atau daily_limit milik server', () => {
   const s = setup({ AUTHORIZED_GUILD_DAILY_LIMIT: '2' });
-  s.storage.settings.set('AUTH2', 'ai.dailyLimit', 1);
+  s.storage.guilds.setStatus('100000000000000002', 'authorized', { actorId: OWNER });
+  s.storage.guilds.setDailyLimit('100000000000000002', 1, { actorId: OWNER });
   const a = (g, u) => ctx({ guildId: g, guildTier: 'authorized', userId: u });
   assert.equal(s.usage.reserve(a('AUTH1', 'U1')).ok, true);
   assert.equal(s.usage.reserve(a('AUTH1', 'U2')).ok, true);
   assert.equal(s.usage.reserve(a('AUTH1', 'U3')).reason, 'guild');
-  assert.equal(s.usage.reserve(a('AUTH2', 'U1')).ok, true);
-  assert.equal(s.usage.reserve(a('AUTH2', 'U2')).reason, 'guild');
+  assert.equal(s.usage.reserve(a('100000000000000002', 'U1')).ok, true);
+  assert.equal(s.usage.reserve(a('100000000000000002', 'U2')).reason, 'guild');
 });
 
 test('settle: dibatalkan -> semua kuota kembali; sukses -> terpakai; gagal terkirim -> user/server kembali, global tetap', () => {

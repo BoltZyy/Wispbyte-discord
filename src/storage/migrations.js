@@ -198,6 +198,24 @@ const MIGRATIONS = [
       CREATE INDEX idx_ledger_guild_day ON usage_ledger (guild_id, day);
     `,
   },
+  {
+    version: 8,
+    name: 'guilds',
+    sql: `
+      -- Catatan otorisasi server. Server utama (OWNER_GUILD_ID) TIDAK disimpan di sini: tier-nya dari env.
+      -- Tanpa baris = public. status 'disabled' = AI mati di server itu (termasuk Trusted).
+      CREATE TABLE guilds (
+        guild_id    TEXT    PRIMARY KEY CHECK (length(guild_id) BETWEEN 17 AND 20),
+        status      TEXT    NOT NULL CHECK (status IN ('authorized', 'public', 'disabled')),
+        daily_limit INTEGER CHECK (daily_limit IS NULL OR daily_limit > 0),
+        note        TEXT,
+        updated_by  TEXT,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX idx_guilds_status ON guilds (status);
+    `,
+  },
 ];
 
 module.exports = { MIGRATIONS };

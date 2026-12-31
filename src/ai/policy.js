@@ -3,7 +3,8 @@
 /* =========================================================================
  * POLICY EVALUATOR — satu pintu untuk semua jalur AI (mention, prefix, trigger owner).
  * Urutan: konteks (server) -> kill switch -> tier server -> batas per pengguna.
- * Guild tier:  owner (OWNER_GUILD_ID) | authorized (guild_settings ai.tier = authorized) | public
+ * Guild tier:  owner (OWNER_GUILD_ID) | authorized | public (default) | disabled (AI mati, termasuk Trusted)
+ *               authorized/disabled/public dibaca dari tabel guilds.
  * User tier:   owner (OWNER_ID) | trusted (daftar di database) | member. Batas per menit per tier.
  * Kuota harian dan batas global ada di src/ai/usage.js (dipesan setelah keputusan ini, sebelum provider).
  * ========================================================================= */
@@ -65,7 +66,9 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
   function guildTier(guildId) {
     if (!storage) throw new Error('database tidak tersedia');
     if (ownerGuildId && String(guildId) === String(ownerGuildId)) return 'owner';
-    if (storage.settings.get(guildId, 'ai.tier', 'public') === 'authorized') return 'authorized';
+    const row = storage.guilds.get(guildId);
+    if (row?.status === 'disabled') return 'disabled';
+    if (row?.status === 'authorized') return 'authorized';
     return 'public';
   }
 
@@ -94,6 +97,8 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     } catch {
       return { allowed: false, message: MESSAGES.db };
     }
+    // Server dinonaktifkan: diam (tanpa balasan) agar tidak jadi sumber spam. Berlaku juga untuk Trusted.
+    if (tier === 'disabled') return { allowed: false, silent: true, message: null };
     let disabledProviders;
     try {
       disabledProviders = checkState(tier);

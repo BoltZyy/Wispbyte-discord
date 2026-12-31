@@ -346,3 +346,14 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - `/system usage`: pemakaian global hari ini. Token dan biaya belum dicatat (provider belum melaporkan).
 - Fail-closed: database/kuota tidak terbaca = AI ditolak. Pembersihan otomatis saat start: penghitung > 7 hari, buku besar > 90 hari.
 - Belum ada: batas konkurensi per server, kuota Vision, penghitungan token/biaya. Kuota per server authorized dikonfigurasi lewat tahap D.
+
+---
+
+## Tahap D — Otorisasi server (/guild)
+
+- Skema v8: tabel `guilds` (status `authorized` | `public` | `disabled`, `daily_limit` opsional, catatan, pengubah terakhir). Tanpa baris = public. Server utama (`OWNER_GUILD_ID`) tidak disimpan di tabel ini.
+- `/guild` khusus owner bot. ManageGuild TIDAK memberi akses. Subcommand: `authorize`, `revoke` (kembali ke public), `disable` (AI diam, termasuk Trusted), `configure daily_limit` (hanya server authorized; 0 = default), `info`, `list`.
+- Setiap perubahan dicatat di audit dengan `guildId` = server target.
+- Server `disabled` tidak membalas apa pun (diam) supaya tidak jadi sumber spam.
+- Fitur flag per server (Vision, prefix) belum diterapkan: tunggu tahap G.
+- Tes: `test/guild.test.js`. Sandbox: 246/246 lulus.

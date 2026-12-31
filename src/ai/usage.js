@@ -4,7 +4,7 @@
  * KUOTA & PEMAKAIAN AI. Hari = hari UTC (reset 00:00 UTC = 07:00 WIB).
  *  - Pengguna Owner/Trusted: tanpa kuota harian user/server, tetap kena batas global.
  *  - Anggota server utama (OWNER_GUILD_ID): kuota user terpisah (default 40/hari), tanpa kuota server.
- *  - Server public: user 3/hari, server 10/hari. Server authorized: user 3/hari, server 50/hari (atau ai.dailyLimit).
+ *  - Server public: user 3/hari, server 10/hari. Server authorized: user 3/hari, server 50/hari (atau daily_limit di tabel guilds).
  *  - Batas global (default 300/hari) berlaku untuk SEMUA, termasuk owner.
  * Kuota dipesan atomik (BEGIN IMMEDIATE) SEBELUM provider dipanggil. Permintaan yang ditolak tidak
  * memakai kuota. Gagal membaca/menulis database = ditolak (fail-closed).
@@ -35,8 +35,8 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
     let guild = null;
     if (!home) {
       if (guildTier === 'authorized') {
-        const custom = storage.settings.get(guildId, 'ai.dailyLimit', null);
-        guild = Number.isInteger(custom) && custom > 0 ? custom : cfg.authorizedGuild;
+        const custom = storage.guilds.get(guildId)?.dailyLimit ?? null;
+        guild = custom !== null ? custom : cfg.authorizedGuild;
       } else {
         guild = cfg.publicGuild;
       }

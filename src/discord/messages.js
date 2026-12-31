@@ -102,7 +102,7 @@ function registerMessageHandler(client, providers, config) {
       // Owner dikenali lewat ID (isRealOwner), bukan klaim teks.
       const decision = policy.evaluate({ guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner });
       if (!decision.allowed) {
-        await message.reply(decision.message);
+        if (!decision.silent) await message.reply(decision.message);
         return;
       }
 
