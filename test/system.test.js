@@ -36,6 +36,8 @@ Module._load = function (request, ...rest) {
 };
 const { initStorage } = require('../src/storage');
 const { createKillSwitch } = require('../src/ai/killSwitch');
+const { createTrusted } = require('../src/ai/trusted');
+const { createUsage } = require('../src/ai/usage');
 const { createSystem, buildSystemCommandList } = require('../src/discord/system');
 Module._load = orig;
 
@@ -45,15 +47,17 @@ function setup({ nullStorage = false } = {}) {
   const storage = nullStorage ? null : initStorage({ dbPath: path.join(dir, 's.sqlite'), log: silent });
   const killSwitch = createKillSwitch({ storage });
   let t = 1_000_000;
-  const sys = createSystem({ killSwitch, ownerId: OWNER, log: silent, now: () => t, confirmTtlMs: 60_000 });
-  return { storage, killSwitch, sys, tick: (ms) => { t += ms; } };
+  const usage = storage ? createUsage({ storage, ownerGuildId: 'HOME', now: () => 1_000_000, log: silent }) : null;
+  const trusted = createTrusted({ storage });
+  const sys = createSystem({ killSwitch, ownerId: OWNER, usage, trusted, log: silent, now: () => t, confirmTtlMs: 60_000 });
+  return { storage, killSwitch, usage, trusted, sys, tick: (ms) => { t += ms; } };
 }
 
 function cmd({ userId = OWNER, sub, str = {} }) {
   const i = {
     user: { id: userId }, commandName: 'system', replies: [], replied: false, deferred: false,
     isChatInputCommand: () => true, isButton: () => false,
-    options: { getSubcommand: () => sub, getString: (n) => str[n] ?? null },
+    options: { getSubcommand: () => sub, getString: (n) => str[n] ?? null, getUser: () => str.user ?? null },
     reply: async (m) => { i.replies.push(m); i.replied = true; },
   };
   return i;
@@ -178,4 +182,36 @@ test('definisi command /system ada dan hanya satu command utama', () => {
   const list = buildSystemCommandList();
   assert.equal(list.length, 1);
   assert.equal(list[0].Name, 'system');
+});
+
+test('/system usage menampilkan permintaan global dan ringkasan status', async () => {
+  const s = setup();
+  const r = s.usage.reserve({ guildId: 'G1', userId: 'U1', entry: 'prefix', guildTier: 'public', userTier: 'member' });
+  s.usage.settle(r, { dispatched: true, success: true, provider: 'groq-1', model: 'm', attempts: 1 });
+  const i = cmd({ sub: 'usage' });
+  await s.sys.handle(i);
+  assert.match(i.replies[0].content, /Permintaan global: 1\/300/);
+  assert.match(i.replies[0].content, /Berhasil: 1/);
+  assert.match(i.replies[0].content, /G1 \(1\)/);
+});
+
+test('/system trusted-add / trusted-list / trusted-remove: hanya owner, bot ditolak, tercatat', async () => {
+  const s = setup();
+  const nonOwner = cmd({ userId: 'ADMIN', sub: 'trusted-add', str: { user: { id: 'T1', bot: false } } });
+  await s.sys.handle(nonOwner);
+  assert.match(nonOwner.replies[0].content, /khusus untuk owner bot/);
+  assert.equal(s.trusted.has('T1'), false);
+  const bot = cmd({ sub: 'trusted-add', str: { user: { id: 'B1', bot: true } } });
+  await s.sys.handle(bot);
+  assert.match(bot.replies[0].content, /Bot tidak bisa/);
+  const add = cmd({ sub: 'trusted-add', str: { user: { id: 'T1', bot: false } } });
+  await s.sys.handle(add);
+  assert.equal(s.trusted.has('T1'), true);
+  assert.deepEqual(add.replies[0].allowedMentions, { parse: [] });
+  const list = cmd({ sub: 'trusted-list' });
+  await s.sys.handle(list);
+  assert.match(list.replies[0].content, /T1/);
+  const rm = cmd({ sub: 'trusted-remove', str: { user: { id: 'T1', bot: false } } });
+  await s.sys.handle(rm);
+  assert.equal(s.trusted.has('T1'), false);
 });

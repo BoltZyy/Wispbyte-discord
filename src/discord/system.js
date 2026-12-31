@@ -37,11 +37,17 @@ function buildSystemCommandList() {
       .addSubcommand((s) => s.setName('provider-disable').setDescription('[Owner] Nonaktifkan satu provider AI')
         .addStringOption((o) => o.setName('provider').setDescription('Provider').setRequired(true).addChoices(...PROVIDER_CHOICES)))
       .addSubcommand((s) => s.setName('provider-enable').setDescription('[Owner] Aktifkan kembali satu provider AI')
-        .addStringOption((o) => o.setName('provider').setDescription('Provider').setRequired(true).addChoices(...PROVIDER_CHOICES))),
+        .addStringOption((o) => o.setName('provider').setDescription('Provider').setRequired(true).addChoices(...PROVIDER_CHOICES)))
+      .addSubcommand((s) => s.setName('usage').setDescription('[Owner] Lihat pemakaian AI hari ini'))
+      .addSubcommand((s) => s.setName('trusted-add').setDescription('[Owner] Jadikan pengguna Trusted (tanpa kuota harian)')
+        .addUserOption((o) => o.setName('user').setDescription('Pengguna').setRequired(true)))
+      .addSubcommand((s) => s.setName('trusted-remove').setDescription('[Owner] Cabut status Trusted')
+        .addUserOption((o) => o.setName('user').setDescription('Pengguna').setRequired(true)))
+      .addSubcommand((s) => s.setName('trusted-list').setDescription('[Owner] Daftar pengguna Trusted')),
   ].map((c) => c.toJSON());
 }
 
-function createSystem({ killSwitch, ownerId, log = console, now = Date.now, confirmTtlMs = CONFIRM_TTL_MS }) {
+function createSystem({ killSwitch, ownerId, usage = null, trusted = null, log = console, now = Date.now, confirmTtlMs = CONFIRM_TTL_MS }) {
   const pending = new TtlStore({ now }); // token -> { mode, reason, actorId }, sekali pakai
 
   const isOwner = (i) => String(i.user.id) === String(ownerId);
@@ -57,6 +63,21 @@ function createSystem({ killSwitch, ownerId, log = console, now = Date.now, conf
       `Mode: ${MODE_LABEL[mode]}`,
       `Provider nonaktif: ${disabled.length ? disabled.join(', ') : '(tidak ada)'}`,
     ].join('\n');
+  }
+
+  function usageText() {
+    if (!usage) throw new Error('modul pemakaian tidak aktif');
+    const u = usage.today();
+    const st = u.byStatus;
+    const lines = [
+      `📊 **Pemakaian AI hari ini** (UTC ${u.day})`,
+      `Permintaan global: ${u.global.used}/${u.global.limit}`,
+      `Berhasil: ${st.success || 0} · Gagal: ${st.failed || 0} · Dibatalkan: ${st.cancelled || 0} · Berjalan: ${st.reserved || 0}`,
+      `Percobaan provider (termasuk fallback): ${u.attempts}`,
+    ];
+    if (u.byGuild.length) lines.push('Server teratas: ' + u.byGuild.map((g) => `${g.guildId} (${g.n})`).join(', '));
+    lines.push('Token dan biaya: belum dicatat (provider belum melaporkan).');
+    return lines.join('\n');
   }
 
   /** Membuat pesan konfirmasi dua tombol. Tombol hanya berlaku sekali dan sampai confirmTtlMs. */
@@ -101,6 +122,23 @@ function createSystem({ killSwitch, ownerId, log = console, now = Date.now, conf
         killSwitch.setProviderEnabled(type, enabled, { actorId });
         log.log(`[AI] Provider ${type} ${enabled ? 'diaktifkan' : 'dinonaktifkan'} (oleh owner)`);
         return reply(i, `✅ Provider **${type}** ${enabled ? 'diaktifkan kembali' : 'dinonaktifkan'}.`);
+      }
+      if (sub === 'usage') return reply(i, usageText());
+
+      if (sub === 'trusted-list') {
+        if (!trusted) throw new Error('modul trusted tidak aktif');
+        const list = trusted.list();
+        return reply(i, list.length ? `🤝 **Trusted** (${list.length}):\n${list.map((id) => `<@${id}> (${id})`).join('\n')}` : '🤝 Belum ada pengguna Trusted.', { allowedMentions: { parse: [] } });
+      }
+
+      if (sub === 'trusted-add' || sub === 'trusted-remove') {
+        if (!trusted) throw new Error('modul trusted tidak aktif');
+        const target = i.options.getUser('user', true);
+        if (sub === 'trusted-add' && target.bot) return reply(i, '❌ Bot tidak bisa dijadikan Trusted.');
+        const r = sub === 'trusted-add' ? trusted.add(target.id, { actorId }) : trusted.remove(target.id, { actorId });
+        log.log(`[AI] Trusted ${sub === 'trusted-add' ? 'ditambah' : 'dicabut'}: ${target.id} (oleh owner)`);
+        if (!r.changed) return reply(i, sub === 'trusted-add' ? 'ℹ️ Pengguna itu sudah Trusted.' : 'ℹ️ Pengguna itu memang bukan Trusted.', { allowedMentions: { parse: [] } });
+        return reply(i, `✅ <@${target.id}> ${sub === 'trusted-add' ? 'sekarang Trusted' : 'bukan lagi Trusted'}.`, { allowedMentions: { parse: [] } });
       }
       return reply(i, '❌ Subcommand tidak dikenal.');
     } catch (err) {

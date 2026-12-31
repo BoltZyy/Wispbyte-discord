@@ -8,6 +8,7 @@ const path = require('node:path');
 const { initStorage } = require('../src/storage');
 const { createKillSwitch } = require('../src/ai/killSwitch');
 const { createPolicy, MESSAGES } = require('../src/ai/policy');
+const { createUsage } = require('../src/ai/usage');
 const { generateWithFallback } = require('../src/ai/router');
 const { registerMessageHandler } = require('../src/discord/messages');
 
@@ -135,7 +136,8 @@ test('jalur pesan: pause -> pesan jelas, provider tidak dipanggil; mode normal -
   const provider = fakeProvider('groq-1', 'groq', () => 'halo dari AI');
   const handlers = [];
   const client = { user: { id: 'BOT' }, on: (ev, fn) => handlers.push(fn) };
-  registerMessageHandler(client, [provider], { prefix: '!tanya', systemPrompt: 'x', wordFilter: null, policy: s.policy });
+  const usage = createUsage({ storage: s.storage, ownerGuildId: OG, log: silent });
+  registerMessageHandler(client, [provider], { prefix: '!tanya', systemPrompt: 'x', wordFilter: null, policy: s.policy, usage });
   const handler = handlers[0];
   const send = async (over) => {
     const replies = [];

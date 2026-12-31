@@ -20,6 +20,8 @@ const { OWNER_ID } = require('./core/owner');
 const { initStorage } = require('./storage');
 const { createKillSwitch } = require('./ai/killSwitch');
 const { createPolicy } = require('./ai/policy');
+const { createUsage } = require('./ai/usage');
+const { createTrusted } = require('./ai/trusted');
 const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { modelConfig, welcomeConfig } = require('./storage/state');
 
@@ -56,13 +58,21 @@ async function main() {
 
   // Kill switch & kebijakan AI. Mode dibaca dari database; database tidak terbaca = AI berhenti (fail-closed).
   const killSwitch = createKillSwitch({ storage });
-  const policy = createPolicy({ storage, killSwitch, ownerGuildId: process.env.OWNER_GUILD_ID });
+  const trusted = createTrusted({ storage });
+  const usage = createUsage({ storage, ownerGuildId: process.env.OWNER_GUILD_ID });
+  const policy = createPolicy({ storage, killSwitch, trusted, ownerGuildId: process.env.OWNER_GUILD_ID });
   try {
     console.log(`[AI] Mode saat start: ${killSwitch.getMode()}`);
   } catch (err) {
     console.error(`[AI] Mode tidak bisa dibaca (${err.message}) — AI dinonaktifkan (fail-closed).`);
   }
-  const system = createSystem({ killSwitch, ownerId: OWNER_ID });
+  try {
+    const pruned = usage.prune();
+    console.log(`[AI] Kuota: ${usage.describeLimits()}${pruned.counters + pruned.ledger ? ` — dibersihkan: ${pruned.counters} penghitung, ${pruned.ledger} catatan lama` : ''}`);
+  } catch (err) {
+    console.error(`[AI] Kuota tidak bisa dibaca (${err.message}) — permintaan AI akan ditolak (fail-closed).`);
+  }
+  const system = createSystem({ killSwitch, ownerId: OWNER_ID, usage, trusted });
 
   const client = new Client({
     intents: [
@@ -107,6 +117,7 @@ async function main() {
     systemPrompt: process.env.SYSTEM_PROMPT  || process.env.Personality,
     wordFilter,
     policy,
+    usage,
   });
 
   client.once(Events.ClientReady, async () => {

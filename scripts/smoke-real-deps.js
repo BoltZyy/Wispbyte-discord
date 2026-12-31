@@ -42,7 +42,7 @@ const sbCommands = buildSoftbanVerifyCommandList(); // validasi builder asli
 assert.deepEqual(sbCommands[0].options.map((o) => o.name), ['start', 'approve', 'reject', 'cancel', 'status']);
 const sysCommands = buildSystemCommandList(); // validasi builder asli: subcommand dan pilihan provider
 assert.deepEqual(sysCommands.map((c) => c.name), ['system']);
-assert.deepEqual(sysCommands[0].options.map((o) => o.name), ['status', 'pause', 'public-shutdown', 'shutdown', 'resume', 'provider-disable', 'provider-enable']);
+assert.deepEqual(sysCommands[0].options.map((o) => o.name), ['status', 'pause', 'public-shutdown', 'shutdown', 'resume', 'provider-disable', 'provider-enable', 'usage', 'trusted-add', 'trusted-remove', 'trusted-list']);
 for (const c of commands) assert.ok(c.name && c.description, `command tanpa nama/deskripsi: ${JSON.stringify(c).slice(0, 80)}`);
 
 // Database SQLite (node:sqlite bawaan Node) di folder sementara: buka, tulis, baca, tutup.

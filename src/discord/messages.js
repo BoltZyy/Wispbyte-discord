@@ -5,6 +5,7 @@ const { buildProviderModelPlan, generateWithFallback } = require('../ai/router')
 const { conversations } = require('../core/conversations');
 const { OWNER_ID, isOwnerSessionActive, markOwnerRecognized, ownerTriggerRegex } = require('../core/owner');
 const { splitMessage, stripBotMention } = require('../core/text');
+const { createQuotaNotifier } = require('./quotaNotice');
 const { blocklist, modelConfig, responders } = require('../storage/state');
 
 /* =========================================================================
@@ -40,8 +41,10 @@ async function fetchRepliedBotContext(message, client) {
 }
 
 function registerMessageHandler(client, providers, config) {
-  const { prefix, systemPrompt, wordFilter, policy } = config;
+  const { prefix, systemPrompt, wordFilter, policy, usage } = config;
   if (!policy) throw new Error('registerMessageHandler: policy wajib diisi');
+  if (!usage) throw new Error('registerMessageHandler: usage wajib diisi');
+  const quotaNotifier = config.quotaNotifier || createQuotaNotifier();
   const effectiveSystemPrompt = systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
 
   client.on('messageCreate', async (message) => {
@@ -131,15 +134,45 @@ function registerMessageHandler(client, providers, config) {
           return;
         }
 
-        const { text, providerId, modelId } = await generateWithFallback(
-          plan, callSystemPrompt,
-          conversations.get(message.channel.id, message.author.id), userMessage,
-          ({ providerId: pid, modelId: mid, attempt, error }) => {
-            if (error) console.warn(`[AI] Attempt #${attempt} via "${pid}/${mid}" failed${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
-            else       console.log(`[AI] Attempt #${attempt} using "${pid}/${mid}"`);
-          },
-          { beforeAttempt: policy.gate(decision) }
-        );
+        // Kuota dipesan atomik SEBELUM provider dipanggil. Ditolak = provider tidak dipanggil dan tidak memakai kuota.
+        const reservation = usage.reserve({
+          guildId: message.guildId, userId: message.author.id, guildTier: decision.guildTier, userTier: decision.userTier,
+          entry: isCommand ? 'prefix' : isMentioned ? 'mention' : 'trigger',
+        });
+        if (!reservation.ok) {
+          await quotaNotifier.notify(message, reservation.reason);
+          return;
+        }
+
+        const attemptLog = []; // hanya metadata percobaan (tanpa isi pesan/jawaban)
+        let result;
+        try {
+          result = await generateWithFallback(
+            plan, callSystemPrompt,
+            conversations.get(message.channel.id, message.author.id), userMessage,
+            ({ providerId: pid, modelId: mid, attempt, error }) => {
+              if (error) {
+                console.warn(`[AI] Attempt #${attempt} via \"${pid}/${mid}\" failed${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
+                const last = attemptLog[attemptLog.length - 1];
+                if (last) { last.ok = false; last.status = error.status || error.code || 'error'; }
+              } else {
+                console.log(`[AI] Attempt #${attempt} using \"${pid}/${mid}\"`);
+                attemptLog.push({ provider: pid, model: mid, ok: true });
+              }
+            },
+            { beforeAttempt: policy.gate(decision) }
+          );
+        } catch (err) {
+          usage.settle(reservation, {
+            dispatched: attemptLog.length > 0, success: false, attempts: attemptLog.length, attemptLog,
+            reason: err?.code === 'AI_BLOCKED' ? 'blocked' : 'all_failed',
+          });
+          throw err;
+        }
+        const { text, providerId, modelId } = result;
+        usage.settle(reservation, {
+          dispatched: true, success: true, provider: providerId, model: modelId, attempts: attemptLog.length, attemptLog,
+        });
 
         conversations.append(message.channel.id, message.author.id, userMessage, text);
         for (const chunk of splitMessage(text)) await message.reply(chunk);

@@ -332,3 +332,17 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - Fail-closed: database tidak terbaca = AI berhenti. DM tidak mendapat AI.
 - Gerbang router: dicek sebelum setiap percobaan provider. Percobaan yang sudah berjalan tidak dibatalkan.
 - Tes: `test/killswitch.test.js`, `test/system.test.js`. Sandbox: 210/210 lulus, smoke paket asli OK. Belum diuji live.
+
+---
+
+## Tahap C — Kuota harian, buku besar, batas global
+
+- Skema v7: tabel `usage_daily` (penghitung per hari UTC) dan `usage_ledger` (satu baris per permintaan AI; tanpa isi pesan/jawaban/kunci). Rollback kode lama TIDAK bisa membuka database v7: restore backup `/backup` sebelum deploy.
+- Kuota dipesan atomik (transaksi `BEGIN IMMEDIATE`) SEBELUM provider dipanggil. Ditolak = provider tidak dipanggil, kuota tidak terpakai.
+- Default: user public 3/hari, server public 10/hari, anggota server utama 40/hari (tanpa kuota server), server authorized 50/hari (atau `ai.dailyLimit` milik server), global 300/hari (berlaku juga untuk owner).
+- Owner dan Trusted tanpa kuota user/server (tetap kena batas global, kill switch, dan batas per menit). Trusted dikelola dengan `/system trusted-add|trusted-remove|trusted-list`.
+- Penyelesaian: dibatalkan sebelum provider dipanggil = semua kuota kembali; sukses = terpakai; terkirim tetapi semua gagal = kuota user/server kembali, kuota global tetap terpakai. Setiap percobaan (termasuk fallback) tercatat di `attempt_log`.
+- Kuota habis: DM dengan saran fork (URL dari env `REPO_URL`, opsional); bila DM gagal, balasan publik singkat; pengulangan dalam 10 menit cukup reaksi ⚠️.
+- `/system usage`: pemakaian global hari ini. Token dan biaya belum dicatat (provider belum melaporkan).
+- Fail-closed: database/kuota tidak terbaca = AI ditolak. Pembersihan otomatis saat start: penghitung > 7 hari, buku besar > 90 hari.
+- Belum ada: batas konkurensi per server, kuota Vision, penghitungan token/biaya. Kuota per server authorized dikonfigurasi lewat tahap D.

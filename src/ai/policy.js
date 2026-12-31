@@ -4,8 +4,8 @@
  * POLICY EVALUATOR — satu pintu untuk semua jalur AI (mention, prefix, trigger owner).
  * Urutan: konteks (server) -> kill switch -> tier server -> batas per pengguna.
  * Guild tier:  owner (OWNER_GUILD_ID) | authorized (guild_settings ai.tier = authorized) | public
- * User tier:   owner (OWNER_ID, batas tinggi) | member (batas kecil)
- * Kuota harian belum ada (Tahap C). Batas saat ini hanya per menit.
+ * User tier:   owner (OWNER_ID) | trusted (daftar di database) | member. Batas per menit per tier.
+ * Kuota harian dan batas global ada di src/ai/usage.js (dipesan setelah keputusan ini, sebelum provider).
  * ========================================================================= */
 const WINDOW_MS = 60 * 1000;
 
@@ -29,9 +29,10 @@ function blockedError(message) {
   return err;
 }
 
-function createPolicy({ storage, killSwitch, ownerGuildId, env = process.env, now = Date.now }) {
+function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env = process.env, now = Date.now }) {
   const limits = {
     owner: intFromEnv(env.OWNER_USER_RPM, 60),
+    trusted: intFromEnv(env.TRUSTED_USER_RPM, 30),
     member: intFromEnv(env.PUBLIC_USER_RPM, 2),
   };
   const hits = new Map(); // userId -> timestamp permintaan yang diizinkan (jendela 1 menit)
@@ -99,11 +100,12 @@ function createPolicy({ storage, killSwitch, ownerGuildId, env = process.env, no
     } catch (err) {
       return { allowed: false, message: err.message };
     }
-    const limit = isOwner ? limits.owner : limits.member;
+    const userTier = isOwner ? 'owner' : (trusted && trusted.has(userId) ? 'trusted' : 'member');
+    const limit = limits[userTier];
     if (overLimit(String(userId), limit)) {
       return { allowed: false, message: `⏳ Terlalu banyak permintaan. Coba lagi sebentar (maks ${limit}x/menit).` };
     }
-    return { allowed: true, guildTier: tier, disabledProviders };
+    return { allowed: true, guildTier: tier, userTier, disabledProviders };
   }
 
   /**

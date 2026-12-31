@@ -156,6 +156,48 @@ const MIGRATIONS = [
       CREATE INDEX idx_softban_guild ON verify_softbans (guild_id, status);
     `,
   },
+  {
+    version: 7,
+    name: 'usage_quota',
+    sql: `
+      -- Penghitung kuota per hari (hari UTC, format YYYY-MM-DD). scope: user (server publik/authorized),
+      -- user_home (anggota server utama), guild, global. Direservasi atomik di dalam transaksi.
+      CREATE TABLE usage_daily (
+        day   TEXT    NOT NULL,
+        scope TEXT    NOT NULL CHECK (scope IN ('user', 'user_home', 'guild', 'global')),
+        id    TEXT    NOT NULL,
+        used  INTEGER NOT NULL DEFAULT 0 CHECK (used >= 0),
+        PRIMARY KEY (day, scope, id)
+      ) STRICT;
+      -- Buku besar pemakaian: satu baris per permintaan AI. TIDAK menyimpan isi pesan, jawaban, gambar,
+      -- maupun API key. Token diisi bila provider melaporkannya (saat ini umumnya NULL).
+      CREATE TABLE usage_ledger (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        day            TEXT    NOT NULL,
+        created_at     INTEGER NOT NULL,
+        finished_at    INTEGER,
+        guild_id       TEXT    NOT NULL,
+        user_id        TEXT    NOT NULL,
+        entry          TEXT    NOT NULL,
+        guild_tier     TEXT    NOT NULL,
+        user_tier      TEXT    NOT NULL,
+        status         TEXT    NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved', 'success', 'failed', 'cancelled')),
+        user_scope     TEXT,
+        charged_user   INTEGER NOT NULL DEFAULT 0,
+        charged_guild  INTEGER NOT NULL DEFAULT 0,
+        provider       TEXT,
+        model          TEXT,
+        attempts       INTEGER NOT NULL DEFAULT 0,
+        attempt_log    TEXT,
+        latency_ms     INTEGER,
+        input_tokens   INTEGER,
+        output_tokens  INTEGER,
+        reason         TEXT
+      ) STRICT;
+      CREATE INDEX idx_ledger_day ON usage_ledger (day, status);
+      CREATE INDEX idx_ledger_guild_day ON usage_ledger (guild_id, day);
+    `,
+  },
 ];
 
 module.exports = { MIGRATIONS };
