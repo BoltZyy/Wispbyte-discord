@@ -357,3 +357,14 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - Server `disabled` tidak membalas apa pun (diam) supaya tidak jadi sumber spam.
 - Fitur flag per server (Vision, prefix) belum diterapkan: tunggu tahap G.
 - Tes: `test/guild.test.js`. Sandbox: 246/246 lulus.
+
+---
+
+## Tahap E — /tanya (jalur AI tunggal)
+
+- Semua entry point AI (`!tanya`, mention, trigger, `/tanya`) sekarang lewat `src/ai/ask.js`: `prepare` (kebijakan, provider aktif, plan, reservasi kuota) lalu `run` (fallback, settle). Tidak ada jalur lain ke provider.
+- `/tanya prompt:<teks>` tersedia di semua server (tier dan kuota mengikuti policy). Di DM ditolak.
+- Penolakan (kuota, server nonaktif, kill switch) dibalas ephemeral sebelum defer. Jawaban diterima publik; jawaban panjang dipecah ke followUp. `allowedMentions` kosong.
+- Entry `slash` tercatat di buku besar kuota.
+- Reservasi yang tidak pernah dijalankan (mis. gagal kirim "sedang mengetik") dikembalikan lewat `ask.abandon`.
+- Tes: `test/tanya.test.js`. Sandbox: 255/255 lulus.

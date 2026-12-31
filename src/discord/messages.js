@@ -1,8 +1,7 @@
 'use strict';
 
 const { DEFAULT_SYSTEM_PROMPT, OWNER_IMPERSONATOR_CONTEXT, OWNER_SESSION_CONTINUATION_CONTEXT, OWNER_VERIFIED_CONTEXT, withContextNote } = require('../ai/persona');
-const { buildProviderModelPlan, generateWithFallback } = require('../ai/router');
-const { conversations } = require('../core/conversations');
+const { createAsk } = require('../ai/ask');
 const { OWNER_ID, isOwnerSessionActive, markOwnerRecognized, ownerTriggerRegex } = require('../core/owner');
 const { splitMessage, stripBotMention } = require('../core/text');
 const { createQuotaNotifier } = require('./quotaNotice');
@@ -46,10 +45,13 @@ function registerMessageHandler(client, providers, config) {
   if (!usage) throw new Error('registerMessageHandler: usage wajib diisi');
   const quotaNotifier = config.quotaNotifier || createQuotaNotifier();
   const effectiveSystemPrompt = systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
+  // Satu jalur AI untuk semua entry point (lihat src/ai/ask.js). /tanya memakai instance yang sama.
+  const ask = config.ask || createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectiveSystemPrompt });
 
   client.on('messageCreate', async (message) => {
     // Filter kata terlarang berjalan PERTAMA: pesan yang dihapus tidak boleh dijawab AI.
     if (wordFilter && await wordFilter.screen(message)) return;
+    let ticket = null;
     try {
       if (message.author.bot) return;
 
@@ -60,9 +62,6 @@ function registerMessageHandler(client, providers, config) {
       const rawLow = raw.trim().toLowerCase();
 
       // ── Owner recognition: validasi ID, BUKAN validasi teks ──
-      // Trigger phrase memicu AI untuk SIAPA PUN yang mengetiknya; yang berbeda
-      // hanyalah konteks yang disuntikkan ke system prompt tergantung apakah
-      // pengirimnya benar-benar cocok dengan OWNER_ID.
       const isOwnerTrigger = ownerTriggerRegex.test(raw);
       const isRealOwner    = message.author.id === OWNER_ID;
 
@@ -75,7 +74,6 @@ function registerMessageHandler(client, providers, config) {
           ownerContextNote = OWNER_IMPERSONATOR_CONTEXT; // sesi TIDAK diaktifkan
         }
       } else if (isRealOwner && isOwnerSessionActive(message.guildId)) {
-        // Owner asli, tanpa trigger baru, tapi sesi sebelumnya masih aktif (TTL).
         ownerContextNote = OWNER_SESSION_CONTINUATION_CONTEXT;
       }
 
@@ -93,19 +91,6 @@ function registerMessageHandler(client, providers, config) {
       const isCommand    = rawLow.startsWith(prefix.toLowerCase());
       if (!isMentioned && !isCommand && !isOwnerTrigger) return;
 
-      if (providers.length === 0) {
-        await message.reply('⚠️ No AI providers are configured right now.');
-        return;
-      }
-
-      // Gerbang kebijakan tunggal: konteks server, kill switch, tier, batas pemakaian.
-      // Owner dikenali lewat ID (isRealOwner), bukan klaim teks.
-      const decision = policy.evaluate({ guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner });
-      if (!decision.allowed) {
-        if (!decision.silent) await message.reply(decision.message);
-        return;
-      }
-
       let userMessage = raw;
       if (isCommand)        userMessage = userMessage.slice(prefix.length).trim();
       else if (isMentioned) userMessage = stripBotMention(userMessage, client.user.id);
@@ -116,72 +101,42 @@ function registerMessageHandler(client, providers, config) {
         return;
       }
 
-      await message.channel.sendTyping();
-      const typingInterval = setInterval(() => message.channel.sendTyping().catch(() => {}), 8000);
+      // Kebijakan + kuota dipesan di sini (sinkron). Ditolak = provider tidak dipanggil.
+      const prep = ask.prepare({
+        guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner,
+        channelId: message.channel.id, entry: isCommand ? 'prefix' : isMentioned ? 'mention' : 'trigger',
+      });
+      if (!prep.ok) {
+        if (prep.quota) await quotaNotifier.notify(message, prep.quota);
+        else if (!prep.silent) await message.reply(prep.message);
+        return;
+      }
+      ticket = prep.ticket;
 
       try {
-        const replyContext = await fetchRepliedBotContext(message, client);
-        const callSystemPrompt = withContextNote(effectiveSystemPrompt, [ownerContextNote, replyContext]);
-        const enabled = providers.filter((p) => !decision.disabledProviders.includes(p.type));
-        if (enabled.length === 0) {
-          await message.reply('⚠️ Tidak ada provider AI yang aktif saat ini.');
-          return;
-        }
-        const plan = buildProviderModelPlan(enabled, modelConfig);
-
-        if (plan.length === 0) {
-          await message.reply('⚠️ Tidak ada model yang bisa dicoba (cek PROVIDER_MODEL_TIERS / provider terkonfigurasi).');
-          return;
-        }
-
-        // Kuota dipesan atomik SEBELUM provider dipanggil. Ditolak = provider tidak dipanggil dan tidak memakai kuota.
-        const reservation = usage.reserve({
-          guildId: message.guildId, userId: message.author.id, guildTier: decision.guildTier, userTier: decision.userTier,
-          entry: isCommand ? 'prefix' : isMentioned ? 'mention' : 'trigger',
+        await message.channel.sendTyping();
+      } catch (err) {
+        ask.abandon(ticket); // kuota dikembalikan: AI belum dipanggil
+        throw err;
+      }
+      const typingInterval = setInterval(() => message.channel.sendTyping().catch(() => {}), 8000);
+      try {
+        const res = await ask.run(ticket, {
+          userMessage,
+          getContextNotes: async () => [ownerContextNote, await fetchRepliedBotContext(message, client)],
         });
-        if (!reservation.ok) {
-          await quotaNotifier.notify(message, reservation.reason);
+        if (!res.ok) {
+          await message.reply(res.message);
           return;
         }
-
-        const attemptLog = []; // hanya metadata percobaan (tanpa isi pesan/jawaban)
-        let result;
-        try {
-          result = await generateWithFallback(
-            plan, callSystemPrompt,
-            conversations.get(message.channel.id, message.author.id), userMessage,
-            ({ providerId: pid, modelId: mid, attempt, error }) => {
-              if (error) {
-                console.warn(`[AI] Attempt #${attempt} via \"${pid}/${mid}\" failed${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
-                const last = attemptLog[attemptLog.length - 1];
-                if (last) { last.ok = false; last.status = error.status || error.code || 'error'; }
-              } else {
-                console.log(`[AI] Attempt #${attempt} using \"${pid}/${mid}\"`);
-                attemptLog.push({ provider: pid, model: mid, ok: true });
-              }
-            },
-            { beforeAttempt: policy.gate(decision) }
-          );
-        } catch (err) {
-          usage.settle(reservation, {
-            dispatched: attemptLog.length > 0, success: false, attempts: attemptLog.length, attemptLog,
-            reason: err?.code === 'AI_BLOCKED' ? 'blocked' : 'all_failed',
-          });
-          throw err;
-        }
-        const { text, providerId, modelId } = result;
-        usage.settle(reservation, {
-          dispatched: true, success: true, provider: providerId, model: modelId, attempts: attemptLog.length, attemptLog,
-        });
-
-        conversations.append(message.channel.id, message.author.id, userMessage, text);
-        for (const chunk of splitMessage(text)) await message.reply(chunk);
-        console.log(`[AI] Answered using: ${providerId}/${modelId}`);
+        for (const chunk of splitMessage(res.text)) await message.reply(chunk);
+        console.log(`[AI] Answered using: ${res.providerId}/${res.modelId}`);
       } finally {
         clearInterval(typingInterval);
       }
 
     } catch (error) {
+      if (ticket) ask.abandon(ticket);
       if (error?.code === 'AI_BLOCKED') {
         await message.reply(error.message).catch(() => {});
         return;
@@ -190,6 +145,7 @@ function registerMessageHandler(client, providers, config) {
       await message.reply('Maaf, semua layanan AI sedang bermasalah. Coba lagi beberapa saat ya 🙏').catch(() => {});
     }
   });
+  return { ask };
 }
 
 module.exports = {

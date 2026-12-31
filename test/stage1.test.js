@@ -392,8 +392,8 @@ test('smoke: main() login, wiring event, registrasi 11 command inti + modul lain
   await c.once_[discordStub.Events.ClientReady]();
   // 11 command inti + 5 moderasi + 1 verification + 1 banned-word + 1 modpass + 1 softban-verify + 1 system.
   const names = rec.restPut[0].map((c) => c.find((e) => e[0] === 'setName')[1][0]);
-  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify', 'system', 'guild']);
-  assert.equal(rec.restPut[0].length, 22);
+  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify', 'system', 'guild', 'tanya']);
+  assert.equal(rec.restPut[0].length, 23);
   // Golden: definisi 11 slash command inti harus identik dengan versi sebelum modularisasi.
   const goldenPath = path.join(__dirname, 'fixtures', 'commands.golden.json');
   const actual = JSON.stringify(rec.restPut[0].slice(0, 11), null, 2) + '\n';

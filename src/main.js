@@ -24,6 +24,10 @@ const { createUsage } = require('./ai/usage');
 const { createTrusted } = require('./ai/trusted');
 const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { buildGuildCommandList, createGuildAdmin } = require('./discord/guild');
+const { buildTanyaCommandList, createTanya } = require('./discord/tanya');
+const { createAsk } = require('./ai/ask');
+const { createQuotaNotifier } = require('./discord/quotaNotice');
+const { DEFAULT_SYSTEM_PROMPT } = require('./ai/persona');
 const { modelConfig, welcomeConfig } = require('./storage/state');
 
 /* =========================================================================
@@ -113,13 +117,23 @@ async function main() {
   const bannedWords = createBannedWords({ storage });
   const wordFilter = createWordFilter({ storage, bannedWords });
   wordFilter.register(client); // edit pesan (messageUpdate)
-  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin });
+  // Satu jalur AI (src/ai/ask.js) untuk !tanya/mention/trigger dan /tanya.
+  const prefixValue = process.env.COMMAND_PREFIX || '!tanya';
+  const systemPromptValue = process.env.SYSTEM_PROMPT || process.env.Personality;
+  const quotaNotifier = createQuotaNotifier();
+  const effectivePrompt = systemPromptValue?.trim() || DEFAULT_SYSTEM_PROMPT;
+  const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt });
+  const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID });
+
+  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya });
   registerMessageHandler(client, providers, {
-    prefix:       process.env.COMMAND_PREFIX || '!tanya',
-    systemPrompt: process.env.SYSTEM_PROMPT  || process.env.Personality,
+    prefix:       prefixValue,
+    systemPrompt: systemPromptValue,
     wordFilter,
     policy,
     usage,
+    ask,
+    quotaNotifier,
   });
 
   client.once(Events.ClientReady, async () => {
@@ -130,7 +144,7 @@ async function main() {
     const rest = new REST({ version: '10' }).setToken(token);
     try {
       console.log('Refreshing application (/) commands...');
-      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList(), ...buildSystemCommandList(), ...buildGuildCommandList()] });
+      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList(), ...buildSystemCommandList(), ...buildGuildCommandList(), ...buildTanyaCommandList()] });
       console.log('Successfully reloaded application (/) commands.');
     } catch (error) {
       console.error('Failed to register slash commands:', error);
