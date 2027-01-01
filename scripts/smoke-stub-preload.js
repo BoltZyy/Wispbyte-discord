@@ -17,7 +17,12 @@ function builder() {
       const name = String(k);
       if (name === 'addSubcommand') return (fn) => { const b = builder(); fn(b); json.options.push({ type: 1, ...b.json }); return p; };
       let m = /^add(\w+)Option$/.exec(name);
-      if (m) return (fn) => { const b = builder(); fn(b); json.options.push({ ...b.json }); return p; };
+      if (m) {
+        // Tipe opsi seperti di API Discord (String=3 ... Attachment=11), supaya smoke bisa memeriksa tipe.
+        const OPTION_TYPES = { String: 3, Integer: 4, Boolean: 5, User: 6, Channel: 7, Role: 8, Mentionable: 9, Number: 10, Attachment: 11 };
+        const type = OPTION_TYPES[m[1]];
+        return (fn) => { const b = builder(); fn(b); json.options.push({ ...(type ? { type } : {}), ...b.json }); return p; };
+      }
       m = /^set(.)(.*)$/.exec(name);
       if (m) return (v) => { json[m[1].toLowerCase() + m[2]] = v; return p; };
       return () => p;

@@ -22,19 +22,29 @@ const GEMINI_SAFETY_SETTINGS = [
  * adalah tambahan opsional — dipakai router untuk membatalkan percobaan yang
  * melewati batas waktu.
  */
+// Gambar dikirim sebagai base64 inline (tidak pernah sebagai URL Discord). Tidak ada gambar = bentuk lama.
+const geminiImagePart = (img) => ({ inlineData: { mimeType: img.mimeType, data: img.data.toString('base64') } });
+function openAIUserContent(text, images) {
+  if (!images?.length) return text;
+  return [
+    { type: 'text', text },
+    ...images.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data.toString('base64')}` } })),
+  ];
+}
+
 function createGeminiProvider({ id, apiKey }) {
   const { GoogleGenAI } = require('@google/genai');
   const ai = new GoogleGenAI({ apiKey });
 
   return {
     id, type: 'gemini',
-    async generateReply(systemPrompt, history, userMessage, modelId, { signal } = {}) {
+    async generateReply(systemPrompt, history, userMessage, modelId, { signal, images } = {}) {
       const contents = [
         ...history.map((h) => ({
           role: h.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: h.content }],
         })),
-        { role: 'user', parts: [{ text: userMessage }] },
+        { role: 'user', parts: [{ text: userMessage }, ...(images || []).map(geminiImagePart)] },
       ];
       const response = await ai.models.generateContent({
         model: modelId,
@@ -59,11 +69,11 @@ function createGroqProvider({ id, apiKey }) {
 
   return {
     id, type: 'groq',
-    async generateReply(systemPrompt, history, userMessage, modelId, { signal } = {}) {
+    async generateReply(systemPrompt, history, userMessage, modelId, { signal, images } = {}) {
       const messages = [
         { role: 'system', content: systemPrompt },
         ...history.map((h) => ({ role: h.role, content: h.content })),
-        { role: 'user', content: userMessage },
+        { role: 'user', content: openAIUserContent(userMessage, images) },
       ];
       const completion = await client.chat.completions.create(
         { model: modelId, messages, temperature: 0.8, max_tokens: 800 },
@@ -90,11 +100,11 @@ function createOpenRouterProvider({ id, apiKey, siteUrl, appName }) {
 
   return {
     id, type: 'openrouter',
-    async generateReply(systemPrompt, history, userMessage, modelId, { signal } = {}) {
+    async generateReply(systemPrompt, history, userMessage, modelId, { signal, images } = {}) {
       const messages = [
         { role: 'system', content: systemPrompt },
         ...history.map((h) => ({ role: h.role, content: h.content })),
-        { role: 'user', content: userMessage },
+        { role: 'user', content: openAIUserContent(userMessage, images) },
       ];
       const completion = await client.chat.completions.create(
         { model: modelId, messages, temperature: 0.8, max_tokens: 800 },

@@ -21,8 +21,8 @@ const PROVIDER_MODEL_TIERS = {
     label: 'Gemini',
     // gemini-3.5-flash dan seluruh lini 2.x sengaja dibuang (deprecated).
     models: [
-      { id: 'gemini-3.6-flash',      label: 'Gemini 3.6 Flash' },
-      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+      { id: 'gemini-3.6-flash',      label: 'Gemini 3.6 Flash',      vision: { maxImages: 16, maxTotalBytes: 14_000_000 } },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', vision: { maxImages: 16, maxTotalBytes: 14_000_000 } },
     ],
     manualOnly: [
       { id: 'gemini-3.8-flash',      label: 'Gemini 3.8 Flash — manual dulu: kelayakan API & rate limit akun belum diuji' },
@@ -36,7 +36,8 @@ const PROVIDER_MODEL_TIERS = {
     models: [
       { id: 'openai/gpt-oss-20b',  label: 'gpt-oss-20b' },
       { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B' },
-      { id: 'qwen/qwen3.8-27b',    label: 'Qwen3.8 27B' },
+      // Vision: maks 3 gambar/request; base64 dibatasi ±4 MB -> 3 MB byte mentah (3 MB x 4/3 = 4 MB).
+      { id: 'qwen/qwen3.8-27b',    label: 'Qwen3.8 27B', vision: { maxImages: 3, maxTotalBytes: 3_000_000 } },
     ],
   },
   openrouter: {
@@ -46,10 +47,22 @@ const PROVIDER_MODEL_TIERS = {
     // API membalas HTTP 404 (versi gratis sudah tidak ada) pada 18 Okt 2026.
     // OpenRouter dipakai sebagai pilihan TERAKHIR (lihat LAST_RESORT_PROVIDER_TYPES).
     models: [
-      { id: 'openrouter/free', label: 'Auto (openrouter/free) — pilihan terakhir, tahan rotasi' },
+      // Vision: auto-router menyaring model sesuai kebutuhan request (termasuk gambar).
+      { id: 'openrouter/free', label: 'Auto (openrouter/free) — pilihan terakhir, tahan rotasi', vision: { maxImages: 3, maxTotalBytes: 6_000_000 } },
     ],
   },
 };
+
+/**
+ * Kemampuan model. Vision HANYA true bila ditandai eksplisit di tabel di atas (terverifikasi dari
+ * dokumentasi resmi 31 Des 2026: Gemini 3.6 Flash/3.5 Flash-Lite, Groq Qwen3.8 27B, OpenRouter Free Router).
+ * Model lain (termasuk manualOnly dan gpt-oss) TIDAK PERNAH menerima gambar.
+ */
+function getModelCapabilities(providerType, modelId) {
+  const entry = getAllTierModels(providerType).find((x) => x.id === modelId);
+  const v = entry?.vision;
+  return v ? { vision: true, maxImages: v.maxImages, maxTotalBytes: v.maxTotalBytes } : { vision: false, maxImages: 0, maxTotalBytes: 0 };
+}
 
 // Gabungan "models" (auto-fallback) + "manualOnly" (cuma /model) — dipakai
 // untuk autocomplete & validasi /model set, supaya keduanya sah dipilih
@@ -71,5 +84,6 @@ function isKnownModelOverride(cfg) {
 module.exports = {
   PROVIDER_MODEL_TIERS,
   getAllTierModels,
+  getModelCapabilities,
   isKnownModelOverride,
 };

@@ -5,6 +5,10 @@ const { createAsk } = require('../ai/ask');
 const { OWNER_ID, isOwnerSessionActive, markOwnerRecognized, ownerTriggerRegex } = require('../core/owner');
 const { splitMessage, stripBotMention } = require('../core/text');
 const { createQuotaNotifier } = require('./quotaNotice');
+const { createVision, VisionError } = require('../ai/vision');
+const { triggerAttachments, referencedAttachments } = require('./visionInput');
+
+const DEFAULT_IMAGE_PROMPT = 'Jelaskan gambar ini.';
 const { blocklist, modelConfig, responders } = require('../storage/state');
 
 /* =========================================================================
@@ -44,6 +48,7 @@ function registerMessageHandler(client, providers, config) {
   if (!policy) throw new Error('registerMessageHandler: policy wajib diisi');
   if (!usage) throw new Error('registerMessageHandler: usage wajib diisi');
   const quotaNotifier = config.quotaNotifier || createQuotaNotifier();
+  const vision = config.vision || createVision();
   const effectiveSystemPrompt = systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
   // Satu jalur AI untuk semua entry point (lihat src/ai/ask.js). /tanya memakai instance yang sama.
   const ask = config.ask || createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectiveSystemPrompt });
@@ -96,6 +101,22 @@ function registerMessageHandler(client, providers, config) {
       else if (isMentioned) userMessage = stripBotMention(userMessage, client.user.id);
       else                  userMessage = raw.trim(); // trigger phrase murni, tanpa mention/prefix
 
+      // Gambar: lampiran di pesan ini DAN lampiran pesan yang di-reply (channel yang sama). Hanya daftar;
+      // unduhan baru terjadi setelah kuota dipesan.
+      let imageRefs = [];
+      try {
+        const own = vision.refsFromAttachments(triggerAttachments(message));
+        const replied = message.reference?.messageId ? vision.refsFromAttachments(await referencedAttachments(message)) : [];
+        imageRefs = vision.combine(own, replied);
+      } catch (err) {
+        if (err instanceof VisionError) {
+          await message.reply(err.userMessage);
+          return;
+        }
+        throw err;
+      }
+      if (!userMessage && imageRefs.length) userMessage = DEFAULT_IMAGE_PROMPT;
+
       if (!userMessage) {
         await message.reply('Halo! Ada yang bisa dibantu? Tulis pertanyaanmu ya 🙂');
         return;
@@ -105,9 +126,10 @@ function registerMessageHandler(client, providers, config) {
       const prep = ask.prepare({
         guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner,
         channelId: message.channel.id, entry: isCommand ? 'prefix' : isMentioned ? 'mention' : 'trigger',
+        imageCount: imageRefs.length,
       });
       if (!prep.ok) {
-        if (prep.quota) await quotaNotifier.notify(message, prep.quota);
+        if (prep.quota) await quotaNotifier.notify(message, prep.quota, { weight: prep.weight });
         else if (!prep.silent) await message.reply(prep.message);
         return;
       }
@@ -124,6 +146,7 @@ function registerMessageHandler(client, providers, config) {
         const res = await ask.run(ticket, {
           userMessage,
           getContextNotes: async () => [ownerContextNote, await fetchRepliedBotContext(message, client)],
+          loadImages: imageRefs.length ? () => vision.load(imageRefs) : null,
         });
         if (!res.ok) {
           await message.reply(res.message);

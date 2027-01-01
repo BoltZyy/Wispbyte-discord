@@ -9,36 +9,55 @@
  *   abandon(t)   : dipanggil bila run tidak pernah dimulai, agar kuota kembali.
  * ========================================================================= */
 const { withContextNote } = require('./persona');
-const { buildProviderModelPlan, generateWithFallback } = require('./router');
+const { buildProviderModelPlan, filterPlanForImages, generateWithFallback } = require('./router');
+const { VisionError } = require('./vision');
 const { conversations } = require('../core/conversations');
 const { createHealth } = require('./health');
 
 const MSG_GENERIC = 'Maaf, semua layanan AI sedang bermasalah. Coba lagi beberapa saat ya 🙏';
 const MSG_UNAVAILABLE = '⚠️ Layanan AI sedang pemulihan karena provider bermasalah. Coba lagi sebentar ya 🙏';
+const MSG_VISION_OFF = '🖼️ Analisis gambar tidak aktif di server ini. Kirim ulang tanpa gambar.';
+const MSG_NO_VISION = '🖼️ Tidak ada model yang mendukung gambar yang aktif saat ini.';
+const VISION_WEIGHT = 2; // permintaan bergambar memakai 2 slot kuota (user, server, dan global)
+const VISION_GUILD_TIERS = new Set(['owner', 'authorized']); // mati di server public
 const MSG_NO_PROVIDER = '⚠️ No AI providers are configured right now.';
 const MSG_NO_ACTIVE = '⚠️ Tidak ada provider AI yang aktif saat ini.';
 const MSG_NO_MODEL = '⚠️ Tidak ada model yang bisa dicoba (cek PROVIDER_MODEL_TIERS / provider terkonfigurasi).';
 
 function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health = createHealth(), log = console, conv = conversations }) {
-  function prepare({ guildId, userId, isOwner = false, channelId, entry }) {
+  function prepare({ guildId, userId, isOwner = false, channelId, entry, imageCount = 0 }) {
     if (!providers.length) return { ok: false, message: MSG_NO_PROVIDER };
     const decision = policy.evaluate({ guildId, userId, isOwner });
     if (!decision.allowed) return { ok: false, silent: Boolean(decision.silent), message: decision.message };
+    const hasImages = imageCount > 0;
+    if (hasImages && !VISION_GUILD_TIERS.has(decision.guildTier)) return { ok: false, message: MSG_VISION_OFF };
     const enabled = providers.filter((p) => !decision.disabledProviders.includes(p.type));
     if (enabled.length === 0) return { ok: false, message: MSG_NO_ACTIVE };
-    const plan = buildProviderModelPlan(enabled, modelConfig);
-    if (plan.length === 0) return { ok: false, message: MSG_NO_MODEL };
-    const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier });
-    if (!reservation.ok) return { ok: false, quota: reservation.reason, message: null };
-    return { ok: true, ticket: { decision, plan, reservation, channelId, userId, done: false } };
+    // Permintaan bergambar: hanya model yang ditandai vision (dan cukup untuk jumlah gambar).
+    const plan = buildProviderModelPlan(enabled, modelConfig, hasImages ? { imageCount, imageBytes: 0 } : undefined);
+    if (plan.length === 0) return { ok: false, message: hasImages ? MSG_NO_VISION : MSG_NO_MODEL };
+    const weight = hasImages ? VISION_WEIGHT : 1;
+    const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier, weight, imageCount });
+    if (!reservation.ok) return { ok: false, quota: reservation.reason, weight, message: null };
+    return { ok: true, ticket: { decision, plan, reservation, channelId, userId, imageCount, done: false } };
   }
 
-  async function run(ticket, { userMessage, getContextNotes = async () => [] }) {
+  async function run(ticket, { userMessage, getContextNotes = async () => [], loadImages = null }) {
     ticket.done = true;
-    const { decision, plan, reservation, channelId, userId } = ticket;
+    const { decision, reservation, channelId, userId } = ticket;
+    let { plan } = ticket;
     const attemptLog = []; // hanya metadata percobaan: provider, model, hasil. Tanpa isi pesan.
+    let images = [];
+    let imageBytes = 0;
     let result;
     try {
+      if (ticket.imageCount > 0) {
+        // Unduhan baru dimulai SETELAH kuota dipesan (tidak bisa dipakai menguras bandwidth).
+        images = await loadImages();
+        imageBytes = images.reduce((s, i) => s + i.bytes, 0);
+        plan = filterPlanForImages(plan, { imageCount: images.length, imageBytes }); // ukuran asli diketahui sekarang
+        if (plan.length === 0) throw new VisionError('no_model', '🖼️ Tidak ada model yang bisa memproses gambar sebesar itu saat ini.');
+      }
       const notes = await getContextNotes();
       result = await generateWithFallback(
         plan, withContextNote(systemPrompt, notes),
@@ -53,23 +72,28 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
             attemptLog.push({ provider: pid, model: mid, ok: true });
           }
         },
-        { beforeAttempt: policy.gate(decision), health },
+        { beforeAttempt: policy.gate(decision), health, images: images.length ? images : undefined },
       );
     } catch (err) {
+      if (err instanceof VisionError) { // gagal sebelum provider dipanggil: kuota kembali penuh
+        usage.settle(reservation, { dispatched: false, success: false, reason: `vision_${err.code}`, imageBytes });
+        return { ok: false, message: err.userMessage };
+      }
       const blocked = err?.code === 'AI_BLOCKED';
       const unavailable = err?.code === 'AI_UNAVAILABLE'; // semua provider cooldown: tidak ada panggilan, kuota kembali
       usage.settle(reservation, {
         dispatched: attemptLog.length > 0, success: false, attempts: attemptLog.length, attemptLog,
-        reason: blocked ? 'blocked' : unavailable ? 'unavailable' : 'all_failed',
+        reason: blocked ? 'blocked' : unavailable ? 'unavailable' : 'all_failed', imageBytes,
       });
       if (!blocked) log.error(`[AI] Permintaan gagal: ${err?.message}`);
       return { ok: false, message: blocked ? err.message : unavailable ? MSG_UNAVAILABLE : MSG_GENERIC };
     }
     usage.settle(reservation, {
       dispatched: true, success: true, provider: result.providerId, model: result.modelId,
-      attempts: attemptLog.length, attemptLog,
+      attempts: attemptLog.length, attemptLog, imageBytes,
     });
-    conv.append(channelId, userId, userMessage, result.text);
+    // Riwayat hanya menyimpan teks + penanda; isi gambar TIDAK disimpan.
+    conv.append(channelId, userId, images.length ? `${userMessage} [+${images.length} gambar]` : userMessage, result.text);
     return { ok: true, text: result.text, providerId: result.providerId, modelId: result.modelId };
   }
 
@@ -83,4 +107,4 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
   return { prepare, run, abandon, health };
 }
 
-module.exports = { createAsk, MSG_GENERIC };
+module.exports = { createAsk, MSG_GENERIC, VISION_WEIGHT };

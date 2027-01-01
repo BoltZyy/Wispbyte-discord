@@ -146,3 +146,81 @@ test('ask.abandon: reservasi yang tidak pernah dijalankan mengembalikan kuota', 
   ask.abandon(prep.ticket);
   assert.equal(s.storage.usage.count('2026-12-30', 'global', 'all'), 0);
 });
+
+// ---- Vision lewat /tanya ----
+const { createVision } = require('../src/ai/vision');
+const fxImg = require('./helpers/imageFixtures');
+
+function visionWorld({ guildStatus = 'authorized', env = {}, fetchBuf = fxImg.png(32, 32) } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelia-tv-'));
+  const storage = initStorage({ dbPath: path.join(dir, 'v.sqlite'), log: silent });
+  if (guildStatus) storage.guilds.setStatus(G, guildStatus, { actorId: OWNER });
+  const t = Date.UTC(2026, 11, 30, 12);
+  const e = { PUBLIC_USER_RPM: '100', ...env };
+  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
+  const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
+  const seen = [];
+  const provider = { id: 'gemini-1', type: 'gemini', generateReply: async (s, h, m, modelId, o) => { seen.push({ modelId, images: o?.images }); return 'lihat: kucing'; } };
+  const ask = createAsk({ providers: [provider], policy, usage, modelConfig: { activeProviderType: null, activeModelId: null }, systemPrompt: 'x', log: silent });
+  const fetchImpl = async () => { const q = [fetchBuf]; return { status: 200, ok: true, headers: { get: () => null }, body: { getReader: () => ({ read: async () => (q.length ? { done: false, value: q.shift() } : { done: true }), cancel: async () => {} }) } }; };
+  const vision = createVision({ env: e, fetchImpl, log: silent });
+  const tanya = createTanya({ ask, quotaNotifier: createQuotaNotifier({ repoUrl: '' }), ownerId: OWNER, vision, log: silent });
+  return { storage, seen, tanya };
+}
+function slashWith(atts = {}, over = {}) {
+  const i = slash(over);
+  i.options = { getString: () => over.prompt ?? 'apa ini?', getAttachment: (n) => atts[n] ?? null };
+  return i;
+}
+const A = (over = {}) => ({ url: 'https://cdn.discordapp.com/attachments/1/2/k.png?ex=a', size: 500, contentType: 'image/png', name: 'k.png', ...over });
+
+test('/tanya gambar: server authorized -> gambar dikirim ke model vision, 2 slot, jawaban publik', async () => {
+  const w = visionWorld();
+  const i = slashWith({ gambar: A(), gambar_2: A() });
+  await w.tanya.handle(i);
+  assert.equal(i.deferred, true);
+  assert.equal(i.edits[0].content, 'lihat: kucing');
+  assert.equal(w.seen[0].images.length, 2);
+  assert.equal(w.storage.usage.count('2026-12-30', 'global', 'all'), 2);
+});
+
+test('/tanya gambar: server public -> ephemeral "tidak aktif", tanpa defer dan tanpa unduhan', async () => {
+  const w = visionWorld({ guildStatus: null });
+  const i = slashWith({ gambar: A() });
+  await w.tanya.handle(i);
+  assert.equal(i.deferred, false);
+  assert.equal(i.replies[0].flags, 64);
+  assert.match(i.replies[0].content, /Analisis gambar tidak aktif/);
+  assert.equal(w.seen.length, 0);
+});
+
+test('/tanya gambar: format salah / terlalu banyak / host asing -> ephemeral sebelum defer', async () => {
+  const w = visionWorld();
+  const gif = slashWith({ gambar: A({ contentType: 'image/gif', name: 'a.gif' }) });
+  await w.tanya.handle(gif);
+  assert.match(gif.replies[0].content, /Format gambar tidak didukung/);
+  const evil = slashWith({ gambar: A({ url: 'https://evil.example.com/a.png' }) });
+  await w.tanya.handle(evil);
+  assert.match(evil.replies[0].content, /tidak diizinkan/);
+  assert.equal(evil.deferred, false);
+  assert.equal(w.seen.length, 0);
+});
+
+test('/tanya gambar: berkas palsu setelah defer -> editReply jelas dan kuota kembali', async () => {
+  const w = visionWorld({ fetchBuf: Buffer.from('<html>palsu</html>'.padEnd(60)) });
+  const i = slashWith({ gambar: A() });
+  await w.tanya.handle(i);
+  assert.equal(i.deferred, true);
+  assert.match(i.edits[0].content, /Format gambar tidak didukung/);
+  assert.equal(w.storage.usage.count('2026-12-30', 'global', 'all'), 0);
+  assert.equal(w.seen.length, 0);
+});
+
+test('/tanya gambar: kuota user 3/hari -> gambar kedua ditolak ephemeral dengan catatan 2 slot', async () => {
+  const w = visionWorld({ env: { PUBLIC_USER_DAILY_LIMIT: '3' } });
+  await w.tanya.handle(slashWith({ gambar: A() }));
+  const i = slashWith({ gambar: A() });
+  await w.tanya.handle(i);
+  assert.equal(i.deferred, false);
+  assert.match(i.replies[0].content, /memakai 2 slot/);
+});

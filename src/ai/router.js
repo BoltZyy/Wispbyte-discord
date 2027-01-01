@@ -1,6 +1,6 @@
 'use strict';
 
-const { PROVIDER_MODEL_TIERS } = require('./models');
+const { PROVIDER_MODEL_TIERS, getModelCapabilities } = require('./models');
 
 function shuffle(arr) {
   const copy = [...arr];
@@ -31,7 +31,20 @@ function shuffle(arr) {
 // dipilih eksplisit lewat /model set.
 const LAST_RESORT_PROVIDER_TYPES = new Set(['openrouter']);
 
-function buildProviderModelPlan(providers, activeSelection) {
+/**
+ * Menyaring rencana untuk permintaan bergambar: hanya entri yang kemampuannya DITANDAI vision dan
+ * yang batas jumlah/total byte-nya cukup. imageCount 0 = tidak menyaring. Setiap entri diberi flag `vision`.
+ */
+function filterPlanForImages(plan, { imageCount = 0, imageBytes = 0 } = {}) {
+  const annotated = plan.map((e) => ({ ...e, vision: getModelCapabilities(e.provider.type, e.modelId).vision }));
+  if (!(imageCount > 0)) return annotated;
+  return annotated.filter((e) => {
+    const caps = getModelCapabilities(e.provider.type, e.modelId);
+    return caps.vision && imageCount <= caps.maxImages && imageBytes <= caps.maxTotalBytes;
+  });
+}
+
+function buildProviderModelPlan(providers, activeSelection, imageConstraints) {
   const plan = [];
   const orderedProviders = [
     ...shuffle(providers.filter((p) => !LAST_RESORT_PROVIDER_TYPES.has(p.type))),
@@ -71,7 +84,7 @@ function buildProviderModelPlan(providers, activeSelection) {
     for (const modelId of modelOrder) plan.push({ provider, modelId });
   }
 
-  return plan;
+  return imageConstraints ? filterPlanForImages(plan, imageConstraints) : plan;
 }
 
 // Batas waktu fallback (ms), bisa di-override lewat env.
@@ -123,6 +136,7 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
 
   for (let i = 0; i < plan.length; i++) {
     if (badKeyProviders.has(plan[i].provider.id)) continue;
+    if (options.images?.length && !plan[i].vision) continue; // gambar TIDAK PERNAH dikirim ke model non-vision
     if (health && !health.isAvailable(plan[i].provider.id, plan[i].modelId)) { skippedByHealth++; continue; }
 
     const remaining = deadline - Date.now();
@@ -148,7 +162,7 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
       if (onAttempt) onAttempt({ providerId: provider.id, modelId, attempt: attemptNo });
 
       const work = (async () => provider.generateReply(
-        systemPrompt, history, userMessage, modelId, { signal: controller.signal },
+        systemPrompt, history, userMessage, modelId, { signal: controller.signal, images: options.images },
       ))();
       work.catch(() => {}); // cegah unhandledRejection kalau work gagal setelah timeout
 
@@ -192,5 +206,6 @@ async function generateWithFallback(plan, systemPrompt, history, userMessage, on
 module.exports = {
   buildProviderModelPlan,
   generateWithFallback,
+  filterPlanForImages,
   isKeyError,
 };

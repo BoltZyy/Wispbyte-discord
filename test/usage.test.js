@@ -28,7 +28,7 @@ const ctx = (over = {}) => ({ guildId: 'PUB', userId: 'U1', entry: 'prefix', gui
 test('user public: 3 per hari; yang ditolak TIDAK memakai kuota; pengguna lain tidak terpengaruh', () => {
   const s = setup();
   for (let k = 0; k < 3; k++) assert.equal(s.usage.reserve(ctx()).ok, true);
-  assert.deepEqual(s.usage.reserve(ctx()), { ok: false, reason: 'user' });
+  assert.equal(s.usage.reserve(ctx()).reason, 'user');
   assert.equal(s.storage.usage.count('2026-12-30', 'user', 'U1'), 3, 'penolakan tidak menambah hitungan');
   assert.equal(s.usage.reserve(ctx({ userId: 'U2' })).ok, true);
 });
@@ -36,7 +36,7 @@ test('user public: 3 per hari; yang ditolak TIDAK memakai kuota; pengguna lain t
 test('server public: 10 per hari lintas pengguna; alasan "guild"', () => {
   const s = setup();
   for (let k = 0; k < 10; k++) assert.equal(s.usage.reserve(ctx({ userId: `U${k}` })).ok, true);
-  assert.deepEqual(s.usage.reserve(ctx({ userId: 'U99' })), { ok: false, reason: 'guild' });
+  assert.equal(s.usage.reserve(ctx({ userId: 'U99' })).reason, 'guild');
 });
 
 test('anggota server utama: 40 per hari, tanpa kuota server, penghitung terpisah dari server lain', () => {
@@ -45,7 +45,7 @@ test('anggota server utama: 40 per hari, tanpa kuota server, penghitung terpisah
   assert.equal(s.usage.reserve(ctx()).ok, false);
   const home = (u) => ctx({ guildId: OG, guildTier: 'owner', userId: u });
   for (let k = 0; k < 40; k++) assert.equal(s.usage.reserve(home('U1')).ok, true, `ke-${k + 1}`);
-  assert.deepEqual(s.usage.reserve(home('U1')), { ok: false, reason: 'user' });
+  assert.equal(s.usage.reserve(home('U1')).reason, 'user');
   assert.equal(s.usage.reserve(home('U2')).ok, true, 'tidak ada kuota server di server utama');
 });
 
@@ -53,8 +53,8 @@ test('owner dan trusted: tanpa kuota user/server, tetapi tetap dihitung dan diba
   const s = setup({ GLOBAL_DAILY_REQUEST_LIMIT: '5' });
   for (let k = 0; k < 3; k++) assert.equal(s.usage.reserve(ctx({ userId: 'OWN', userTier: 'owner' })).ok, true);
   for (let k = 0; k < 2; k++) assert.equal(s.usage.reserve(ctx({ userId: 'TR', userTier: 'trusted' })).ok, true);
-  assert.deepEqual(s.usage.reserve(ctx({ userId: 'OWN', userTier: 'owner' })), { ok: false, reason: 'global' });
-  assert.deepEqual(s.usage.reserve(ctx({ userId: 'U9' })), { ok: false, reason: 'global' });
+  assert.equal(s.usage.reserve(ctx({ userId: 'OWN', userTier: 'owner' })).reason, 'global');
+  assert.equal(s.usage.reserve(ctx({ userId: 'U9' })).reason, 'global');
   assert.equal(s.storage.usage.count('2026-12-30', 'global', 'all'), 5);
 });
 
@@ -140,7 +140,7 @@ test('fail-closed: tanpa database atau database tertutup -> ditolak dengan alasa
   assert.deepEqual(createUsage({ storage: null, log: silent }).reserve(ctx()), { ok: false, reason: 'db' });
   const s = setup();
   s.storage.close();
-  assert.deepEqual(s.usage.reserve(ctx()), { ok: false, reason: 'db' });
+  assert.equal(s.usage.reserve(ctx()).reason, 'db');
 });
 
 test('buku besar: tidak menyimpan isi pesan; today() dan prune() bekerja', () => {
@@ -148,7 +148,7 @@ test('buku besar: tidak menyimpan isi pesan; today() dan prune() bekerja', () =>
   const a = s.usage.reserve(ctx({ entry: 'mention' }));
   s.usage.settle(a, { dispatched: true, success: true, provider: 'groq-1', model: 'm', attempts: 1 });
   const row = s.storage.usage.getLedger(a.id);
-  assert.deepEqual(Object.keys(row).sort(), ['attemptLog', 'attempts', 'chargedGuild', 'chargedUser', 'createdAt', 'day', 'entry', 'finishedAt', 'guildId', 'guildTier', 'id', 'inputTokens', 'latencyMs', 'model', 'outputTokens', 'provider', 'reason', 'status', 'userId', 'userScope', 'userTier']);
+  assert.deepEqual(Object.keys(row).sort(), ['attemptLog', 'attempts', 'chargedGuild', 'chargedUser', 'createdAt', 'day', 'entry', 'finishedAt', 'guildId', 'guildTier', 'id', 'imageBytes', 'imageCount', 'inputTokens', 'latencyMs', 'model', 'outputTokens', 'provider', 'reason', 'status', 'userId', 'userScope', 'userTier', 'weight']);
   const today = s.usage.today();
   assert.equal(today.global.used, 1);
   assert.equal(today.byStatus.success, 1);

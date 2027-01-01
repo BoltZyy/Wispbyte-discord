@@ -83,6 +83,7 @@ function createSystem({ killSwitch, ownerId, usage = null, trusted = null, healt
       `Permintaan global: ${u.global.used}/${u.global.limit}`,
       `Berhasil: ${st.success || 0} · Gagal: ${st.failed || 0} · Dibatalkan: ${st.cancelled || 0} · Berjalan: ${st.reserved || 0}`,
       `Percobaan provider (termasuk fallback): ${u.attempts}`,
+      `Permintaan bergambar: ${u.images.requests} (${Math.round((u.images.bytes / (1024 * 1024)) * 10) / 10} MB)`,
     ];
     if (u.byGuild.length) lines.push('Server teratas: ' + u.byGuild.map((g) => `${g.guildId} (${g.n})`).join(', '));
     lines.push('Token dan biaya: belum dicatat (provider belum melaporkan).');

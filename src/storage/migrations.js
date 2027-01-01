@@ -216,6 +216,16 @@ const MIGRATIONS = [
       CREATE INDEX idx_guilds_status ON guilds (status);
     `,
   },
+  {
+    version: 9,
+    name: 'usage_vision',
+    sql: `
+      -- Aditif: bobot kuota (permintaan bergambar = 2 slot) dan ukuran gambar. Isi gambar TIDAK disimpan.
+      ALTER TABLE usage_ledger ADD COLUMN weight INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE usage_ledger ADD COLUMN image_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE usage_ledger ADD COLUMN image_bytes INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 module.exports = { MIGRATIONS };

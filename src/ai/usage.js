@@ -45,25 +45,26 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
   }
 
   /** Memesan satu slot. Mengembalikan { ok: true, ...reservation } atau { ok: false, reason: 'user'|'guild'|'global'|'db' }. */
-  function reserve({ guildId, userId, entry, guildTier, userTier }) {
+  /** weight = jumlah slot yang dipakai (permintaan bergambar = 2). Cek: terpakai + weight <= batas. */
+  function reserve({ guildId, userId, entry, guildTier, userTier, weight = 1, imageCount = 0 }) {
     try {
       return storage.db.transaction(() => {
         const t = now();
         const day = dayKey(t);
         const lim = limitsFor({ guildId, guildTier, userTier });
         const repo = storage.usage;
-        if (lim.user !== null && repo.count(day, lim.userScope, userId) >= lim.user) return { ok: false, reason: 'user' };
-        if (lim.guild !== null && repo.count(day, 'guild', guildId) >= lim.guild) return { ok: false, reason: 'guild' };
-        if (repo.count(day, 'global', 'all') >= cfg.global) return { ok: false, reason: 'global' };
-        repo.add(day, 'global', 'all', 1);
-        if (lim.user !== null) repo.add(day, lim.userScope, userId, 1);
-        if (lim.guild !== null) repo.add(day, 'guild', guildId, 1);
+        if (lim.user !== null && repo.count(day, lim.userScope, userId) + weight > lim.user) return { ok: false, reason: 'user', weight };
+        if (lim.guild !== null && repo.count(day, 'guild', guildId) + weight > lim.guild) return { ok: false, reason: 'guild', weight };
+        if (repo.count(day, 'global', 'all') + weight > cfg.global) return { ok: false, reason: 'global', weight };
+        repo.add(day, 'global', 'all', weight);
+        if (lim.user !== null) repo.add(day, lim.userScope, userId, weight);
+        if (lim.guild !== null) repo.add(day, 'guild', guildId, weight);
         const id = repo.openLedger({
           day, createdAt: t, guildId, userId, entry, guildTier, userTier,
-          userScope: lim.userScope, chargedUser: lim.user !== null, chargedGuild: lim.guild !== null,
+          userScope: lim.userScope, chargedUser: lim.user !== null, chargedGuild: lim.guild !== null, weight, imageCount,
         });
         return {
-          ok: true, id, day, startedAt: t, guildId, userId, userScope: lim.userScope,
+          ok: true, id, day, startedAt: t, guildId, userId, userScope: lim.userScope, weight,
           chargedUser: lim.user !== null, chargedGuild: lim.guild !== null,
         };
       });
@@ -80,7 +81,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
    *  - terkirim tetapi semua gagal      -> kuota user/server dikembalikan, kuota global tetap terpakai (failed)
    * Kalau penyelesaian gagal, kuota tetap terpakai (konservatif) dan error dicatat.
    */
-  function settle(res, { dispatched = false, success = false, provider = null, model = null, attempts = 0, attemptLog = null, reason = null } = {}) {
+  function settle(res, { dispatched = false, success = false, provider = null, model = null, attempts = 0, attemptLog = null, reason = null, imageBytes = null } = {}) {
     try {
       storage.db.transaction(() => {
         const repo = storage.usage;
@@ -89,12 +90,13 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
         const status = !dispatched ? 'cancelled' : success ? 'success' : 'failed';
         const refundUserGuild = status !== 'success';
         const refundGlobal = status === 'cancelled';
-        if (refundGlobal) repo.add(res.day, 'global', 'all', -1);
-        if (refundUserGuild && res.chargedUser) repo.add(res.day, res.userScope, res.userId, -1);
-        if (refundUserGuild && res.chargedGuild) repo.add(res.day, 'guild', res.guildId, -1);
+        const w = res.weight || 1;
+        if (refundGlobal) repo.add(res.day, 'global', 'all', -w);
+        if (refundUserGuild && res.chargedUser) repo.add(res.day, res.userScope, res.userId, -w);
+        if (refundUserGuild && res.chargedGuild) repo.add(res.day, 'guild', res.guildId, -w);
         const t = now();
         repo.finishLedger(res.id, {
-          status, finishedAt: t, provider, model, attempts, attemptLog, latencyMs: t - res.startedAt, reason,
+          status, finishedAt: t, provider, model, attempts, attemptLog, latencyMs: t - res.startedAt, reason, imageBytes,
         });
       });
       return true;

@@ -18,7 +18,7 @@ function createQuotaNotifier({ repoUrl = process.env.REPO_URL, now = Date.now } 
   const seen = new TtlStore({ now, maxEntries: 5000 });
   const url = safeUrl(repoUrl);
 
-  function text(reason) {
+  function text(reason, { weight = 1 } = {}) {
     if (reason === 'db') return SHORT_DB;
     if (reason === 'global') {
       return `⚠️ **Layanan AI mencapai batas harian**\n\nTotal pemakaian AI bot hari ini sudah mencapai batas pengaman. ${RESET_TEXT}`;
@@ -30,6 +30,7 @@ function createQuotaNotifier({ repoUrl = process.env.REPO_URL, now = Date.now } 
       '',
       `${subject} sudah habis. Bot publik memakai sumber daya API yang dibiayai developernya, jadi pemakaian dibatasi agar layanan tetap tersedia untuk semua orang.`,
       '',
+      ...(weight > 1 ? [`Permintaan bergambar memakai ${weight} slot jatah, jadi sisa jatahmu mungkin belum cukup.`, ''] : []),
       'Ingin batas lebih longgar? Kamu bisa fork repositori Ovelia, host sendiri, dan pakai API key milikmu. Instance sendiri memakai kuota dan tagihan provider-mu sendiri.' + (url ? `\nRepositori: ${url}` : ''),
       '',
       RESET_TEXT,
@@ -37,7 +38,7 @@ function createQuotaNotifier({ repoUrl = process.env.REPO_URL, now = Date.now } 
   }
 
   /** Mengembalikan 'dm' | 'public' | 'reacted'. Tidak pernah melempar. */
-  async function notify(message, reason) {
+  async function notify(message, reason, opts = {}) {
     const key = `${message.author.id}:${reason}`;
     if (seen.get(key)) {
       await message.react?.('⚠️').catch(() => {});
@@ -45,7 +46,7 @@ function createQuotaNotifier({ repoUrl = process.env.REPO_URL, now = Date.now } 
     }
     seen.set(key, 1, COOLDOWN_MS);
     try {
-      await message.author.send(text(reason));
+      await message.author.send(text(reason, opts));
       return 'dm';
     } catch { /* DM tertutup: lanjut ke balasan singkat */ }
     await message.reply(reason === 'db' ? SHORT_DB : SHORT).catch(() => {});

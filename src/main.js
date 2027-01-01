@@ -26,6 +26,7 @@ const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { buildGuildCommandList, createGuildAdmin } = require('./discord/guild');
 const { buildTanyaCommandList, createTanya } = require('./discord/tanya');
 const { createAsk } = require('./ai/ask');
+const { createVision } = require('./ai/vision');
 const { createHealth } = require('./ai/health');
 const { createQuotaNotifier } = require('./discord/quotaNotice');
 const { DEFAULT_SYSTEM_PROMPT } = require('./ai/persona');
@@ -125,7 +126,8 @@ async function main() {
   const quotaNotifier = createQuotaNotifier();
   const effectivePrompt = systemPromptValue?.trim() || DEFAULT_SYSTEM_PROMPT;
   const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt, health });
-  const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID });
+  const vision = createVision();
+  const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID, vision });
 
   registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya });
   registerMessageHandler(client, providers, {
@@ -136,6 +138,7 @@ async function main() {
     usage,
     ask,
     quotaNotifier,
+    vision,
   });
 
   client.once(Events.ClientReady, async () => {

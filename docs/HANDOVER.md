@@ -380,3 +380,17 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - `/system status` menampilkan kesehatan provider; `/system health-reset` menghapus semua cooldown.
 - Belum ada: kesehatan per-model selain "model tidak tersedia", kemampuan modalitas (Vision, tahap G), kesehatan persisten lintas restart.
 - Tes: `test/health.test.js`. Sandbox: 266/266 lulus.
+
+---
+
+## Tahap G — Vision (analisis gambar)
+
+- Aktif HANYA di server utama (`OWNER_GUILD_ID`) dan server authorized. Server public: gambar ditolak dengan pesan jelas (bukan diam-diam dijawab tanpa gambar). Alasan: tier gratis Gemini dapat dibaca reviewer manusia dan dipakai Google; OpenRouter free juga pihak ketiga.
+- Sumber gambar: lampiran pada pesan `!tanya`/mention/trigger; gambar pada pesan yang di-reply (milik siapa pun, hanya channel dan server yang sama); `/tanya` opsi `gambar`, `gambar_2`, `gambar_3`. Gabungan maksimal 3 gambar.
+- Permintaan bergambar memakai 2 slot kuota (user, server, global). Tanpa teks: prompt bawaan "Jelaskan gambar ini.".
+- Unduhan aman (`src/ai/vision.js`): hanya https ke `cdn.discordapp.com` / `media.discordapp.net`, tanpa kredensial di URL, tanpa redirect, timeout 10 dtk, batas byte dihitung saat streaming, tanpa menulis disk, batas konkurensi 2. URL bertanda tangan dan isi gambar tidak pernah dicatat. Unduhan baru berjalan SETELAH kuota dipesan; gagal = kuota kembali.
+- Validasi (`src/ai/images.js`): hanya JPEG/PNG/WebP, jenis dari tanda tangan byte (bukan ekstensi/content-type), dimensi dari header (maks 8192 px/sisi dan 40 juta piksel), tanpa decode lokal.
+- Kemampuan model di `src/ai/models.js` (`vision: {...}`), ditandai eksplisit: gemini-3.6-flash, gemini-3.5-flash-lite, groq qwen/qwen3.8-27b (maks 3 gambar, ±3 MB mentah karena batas base64 4 MB), openrouter/free. Model lain (gpt-oss, model manual) tidak pernah menerima gambar. Hasil verifikasi dokumentasi 31 Des 2026; halaman model Gemini Developer API belum dicek terpisah.
+- Riwayat percakapan hanya menyimpan teks + penanda "[+N gambar]". Buku besar (skema v9): `weight`, `image_count`, `image_bytes` (tanpa isi gambar).
+- Belum ada: flag Vision per server (saat ini mengikuti tier), moderasi konten gambar, GIF/HEIC, tampilan token/biaya.
+- Tes: `test/images.test.js`, `test/vision.test.js`, `test/vision-flow.test.js`, `test/vision-providers.test.js`, tambahan di `test/tanya.test.js`. Sandbox: 307/307 lulus.

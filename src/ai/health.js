@@ -37,7 +37,7 @@ function classify(error) {
   if (status === 402) return 'quota';
   if (status === 429) return 'rate_limit';
   if (status === 404 || /model.*(not found|does not exist|unavailable|deprecated|decommission)/i.test(msg)) return 'model_unavailable';
-  if (/kosong|diblokir|blocked|safety/i.test(msg)) return 'safety';
+  if (/kosong|diblokir|blocked|safety|empty response/i.test(msg)) return 'safety';
   if (status >= 500 && status <= 599) return 'server';
   if (NETWORK_CODES.has(error?.code) || /fetch failed|network|socket hang up/i.test(msg)) return 'server';
   if (status === 400 || status === 403 || status === 422) return 'bad_request';
