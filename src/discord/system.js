@@ -85,6 +85,8 @@ function createSystem({ killSwitch, ownerId, usage = null, trusted = null, healt
       `Percobaan provider (termasuk fallback): ${u.attempts}`,
       `Permintaan bergambar: ${u.images.requests} (${Math.round((u.images.bytes / (1024 * 1024)) * 10) / 10} MB)`,
     ];
+    const cats = Object.entries(u.byCategory || {}).sort((a, b) => b[1] - a[1]);
+    if (cats.length) lines.push('Kategori routing: ' + cats.map(([c, n]) => `${c} ${n}`).join(' · '));
     if (u.byGuild.length) lines.push('Server teratas: ' + u.byGuild.map((g) => `${g.guildId} (${g.n})`).join(', '));
     lines.push('Token dan biaya: belum dicatat (provider belum melaporkan).');
     return lines.join('\n');

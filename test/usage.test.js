@@ -148,7 +148,7 @@ test('buku besar: tidak menyimpan isi pesan; today() dan prune() bekerja', () =>
   const a = s.usage.reserve(ctx({ entry: 'mention' }));
   s.usage.settle(a, { dispatched: true, success: true, provider: 'groq-1', model: 'm', attempts: 1 });
   const row = s.storage.usage.getLedger(a.id);
-  assert.deepEqual(Object.keys(row).sort(), ['attemptLog', 'attempts', 'chargedGuild', 'chargedUser', 'createdAt', 'day', 'entry', 'finishedAt', 'guildId', 'guildTier', 'id', 'imageBytes', 'imageCount', 'inputTokens', 'latencyMs', 'model', 'outputTokens', 'provider', 'reason', 'status', 'userId', 'userScope', 'userTier', 'weight']);
+  assert.deepEqual(Object.keys(row).sort(), ['attemptLog', 'attempts', 'category', 'chargedGuild', 'chargedUser', 'createdAt', 'day', 'entry', 'finishedAt', 'guildId', 'guildTier', 'id', 'imageBytes', 'imageCount', 'inputTokens', 'latencyMs', 'model', 'outputTokens', 'provider', 'reason', 'status', 'userId', 'userScope', 'userTier', 'weight']);
   const today = s.usage.today();
   assert.equal(today.global.used, 1);
   assert.equal(today.byStatus.success, 1);

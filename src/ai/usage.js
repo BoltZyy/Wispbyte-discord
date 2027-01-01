@@ -46,7 +46,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
 
   /** Memesan satu slot. Mengembalikan { ok: true, ...reservation } atau { ok: false, reason: 'user'|'guild'|'global'|'db' }. */
   /** weight = jumlah slot yang dipakai (permintaan bergambar = 2). Cek: terpakai + weight <= batas. */
-  function reserve({ guildId, userId, entry, guildTier, userTier, weight = 1, imageCount = 0 }) {
+  function reserve({ guildId, userId, entry, guildTier, userTier, weight = 1, imageCount = 0, category = null }) {
     try {
       return storage.db.transaction(() => {
         const t = now();
@@ -61,7 +61,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
         if (lim.guild !== null) repo.add(day, 'guild', guildId, weight);
         const id = repo.openLedger({
           day, createdAt: t, guildId, userId, entry, guildTier, userTier,
-          userScope: lim.userScope, chargedUser: lim.user !== null, chargedGuild: lim.guild !== null, weight, imageCount,
+          userScope: lim.userScope, chargedUser: lim.user !== null, chargedGuild: lim.guild !== null, weight, imageCount, category,
         });
         return {
           ok: true, id, day, startedAt: t, guildId, userId, userScope: lim.userScope, weight,

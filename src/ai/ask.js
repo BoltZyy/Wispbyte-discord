@@ -9,7 +9,8 @@
  *   abandon(t)   : dipanggil bila run tidak pernah dimulai, agar kuota kembali.
  * ========================================================================= */
 const { withContextNote } = require('./persona');
-const { buildProviderModelPlan, filterPlanForImages, generateWithFallback } = require('./router');
+const { buildProviderModelPlan, filterPlanForImages, generateWithFallback, routePlanByCategory } = require('./router');
+const { classifyRequest } = require('./classifier');
 const { VisionError } = require('./vision');
 const { conversations } = require('../core/conversations');
 const { createHealth } = require('./health');
@@ -24,8 +25,11 @@ const MSG_NO_PROVIDER = '⚠️ No AI providers are configured right now.';
 const MSG_NO_ACTIVE = '⚠️ Tidak ada provider AI yang aktif saat ini.';
 const MSG_NO_MODEL = '⚠️ Tidak ada model yang bisa dicoba (cek PROVIDER_MODEL_TIERS / provider terkonfigurasi).';
 
-function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health = createHealth(), log = console, conv = conversations }) {
-  function prepare({ guildId, userId, isOwner = false, channelId, entry, imageCount = 0 }) {
+// ROUTER_ENABLED=0/false mematikan pengurutan per kategori (perilaku lama: urutan rencana apa adanya).
+const ROUTER_ON_BY_DEFAULT = !/^(0|false|off)$/i.test(String(process.env.ROUTER_ENABLED || '1'));
+
+function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health = createHealth(), routerEnabled = ROUTER_ON_BY_DEFAULT, log = console, conv = conversations }) {
+  function prepare({ guildId, userId, isOwner = false, channelId, entry, imageCount = 0, userMessage = '' }) {
     if (!providers.length) return { ok: false, message: MSG_NO_PROVIDER };
     const decision = policy.evaluate({ guildId, userId, isOwner });
     if (!decision.allowed) return { ok: false, silent: Boolean(decision.silent), message: decision.message };
@@ -34,12 +38,16 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
     const enabled = providers.filter((p) => !decision.disabledProviders.includes(p.type));
     if (enabled.length === 0) return { ok: false, message: MSG_NO_ACTIVE };
     // Permintaan bergambar: hanya model yang ditandai vision (dan cukup untuk jumlah gambar).
-    const plan = buildProviderModelPlan(enabled, modelConfig, hasImages ? { imageCount, imageBytes: 0 } : undefined);
-    if (plan.length === 0) return { ok: false, message: hasImages ? MSG_NO_VISION : MSG_NO_MODEL };
+    const basePlan = buildProviderModelPlan(enabled, modelConfig, hasImages ? { imageCount, imageBytes: 0 } : undefined);
+    if (basePlan.length === 0) return { ok: false, message: hasImages ? MSG_NO_VISION : MSG_NO_MODEL };
+    // Routing lokal: kategori hanya mengubah URUTAN model yang sudah diizinkan (override manual dihormati).
+    const { category, reason } = classifyRequest({ userMessage, imageCount });
+    const plan = routePlanByCategory(basePlan, category, { enabled: routerEnabled, manual: Boolean(modelConfig?.activeProviderType) });
+    log.log(`[Router] kategori=${category} (${reason})${routerEnabled ? '' : ' [router nonaktif]'}`);
     const weight = hasImages ? VISION_WEIGHT : 1;
-    const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier, weight, imageCount });
+    const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier, weight, imageCount, category });
     if (!reservation.ok) return { ok: false, quota: reservation.reason, weight, message: null };
-    return { ok: true, ticket: { decision, plan, reservation, channelId, userId, imageCount, done: false } };
+    return { ok: true, ticket: { decision, plan, reservation, channelId, userId, imageCount, category, done: false } };
   }
 
   async function run(ticket, { userMessage, getContextNotes = async () => [], loadImages = null }) {

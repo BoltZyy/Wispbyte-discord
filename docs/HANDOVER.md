@@ -394,3 +394,14 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - Riwayat percakapan hanya menyimpan teks + penanda "[+N gambar]". Buku besar (skema v9): `weight`, `image_count`, `image_bytes` (tanpa isi gambar).
 - Belum ada: flag Vision per server (saat ini mengikuti tier), moderasi konten gambar, GIF/HEIC, tampilan token/biaya.
 - Tes: `test/images.test.js`, `test/vision.test.js`, `test/vision-flow.test.js`, `test/vision-providers.test.js`, tambahan di `test/tanya.test.js`. Sandbox: 307/307 lulus.
+
+---
+
+## Tahap H — Router lokal per kategori
+
+- `src/ai/classifier.js`: aturan lokal, deterministik, tanpa jaringan. Kategori (enum terkontrol): `vision` (ada gambar) > `coding` (blok kode / istilah pemrograman) > `complex` (pesan >600 karakter, kata kunci analisis, ekspresi hitung, beberapa pertanyaan) > `simple` (≤100 karakter) > `general`. Teks pengguna tidak pernah menentukan nama model, izin, kuota, atau akses.
+- `routePlanByCategory` (router.js): hanya MENGURUTKAN ULANG rencana yang sudah diizinkan. simple = model ringan dulu; complex/coding/vision = model kuat dulu; general = urutan lama. Pengurutan stabil (acak antar-provider dalam satu kelas tetap), OpenRouter tetap terakhir, override manual (`/model set`) dihormati, kapabilitas Vision dan kill switch/kuota/kesehatan tidak terpengaruh.
+- Kelas model (`tier` di `src/ai/models.js`) adalah PENILAIAN operator, bukan benchmark: gemini-3.6-flash strong, gemini-3.5-flash-lite light, gpt-oss-20b light, gpt-oss-120b strong, qwen3.8-27b dan openrouter/free standard. Ubah di tabel bila pengalaman berbeda.
+- `ROUTER_ENABLED=0` mematikan routing (perilaku lama). Kategori dicatat di buku besar (skema v10, kolom `category`; tanpa isi pesan) dan tampil di `/system usage`.
+- Tidak dibuat: kategori `long_context` (riwayat dibatasi 6 giliran dan pesan Discord ≤2000/4000 karakter, jadi tidak relevan), dan Gemini Decisions API (butuh Vertex AI + kredensial Cloud + billing; env Wispbyte hanya berisi API key AI Studio; roadmap menetapkannya opsional setelah prasyarat terverifikasi).
+- Tes: `test/router.test.js`. Sandbox: 317/317 lulus (tiga kali berturut-turut).

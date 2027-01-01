@@ -1,6 +1,6 @@
 'use strict';
 
-const { PROVIDER_MODEL_TIERS, getModelCapabilities } = require('./models');
+const { PROVIDER_MODEL_TIERS, getModelCapabilities, getModelTier } = require('./models');
 
 function shuffle(arr) {
   const copy = [...arr];
@@ -42,6 +42,28 @@ function filterPlanForImages(plan, { imageCount = 0, imageBytes = 0 } = {}) {
     const caps = getModelCapabilities(e.provider.type, e.modelId);
     return caps.vision && imageCount <= caps.maxImages && imageBytes <= caps.maxTotalBytes;
   });
+}
+
+// Urutan kelas model yang dicoba lebih dulu per kategori. 'general' TIDAK diurutkan ulang (perilaku lama).
+const CATEGORY_TIER_ORDER = Object.freeze({
+  simple:  ['light', 'standard', 'strong'],
+  complex: ['strong', 'standard', 'light'],
+  coding:  ['strong', 'standard', 'light'],
+  vision:  ['strong', 'standard', 'light'],
+});
+
+/**
+ * Mengurutkan ulang rencana yang SUDAH diizinkan berdasarkan kategori. Tidak pernah menambah/menghapus entri,
+ * tidak menyentuh izin/kuota/kapabilitas. Pengurutan stabil (acak antar-provider tetap terjaga dalam satu kelas);
+ * OpenRouter tetap pilihan terakhir; override manual dihormati (tidak diurutkan ulang).
+ */
+function routePlanByCategory(plan, category, { enabled = true, manual = false } = {}) {
+  const order = CATEGORY_TIER_ORDER[category];
+  if (!enabled || manual || !order) return plan;
+  const rank = (e) => { const i = order.indexOf(getModelTier(e.provider.type, e.modelId)); return i === -1 ? order.length : i; };
+  const main = plan.filter((e) => !LAST_RESORT_PROVIDER_TYPES.has(e.provider.type));
+  const last = plan.filter((e) => LAST_RESORT_PROVIDER_TYPES.has(e.provider.type));
+  return [...main.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map((x) => x.e), ...last];
 }
 
 function buildProviderModelPlan(providers, activeSelection, imageConstraints) {
@@ -207,5 +229,6 @@ module.exports = {
   buildProviderModelPlan,
   generateWithFallback,
   filterPlanForImages,
+  routePlanByCategory,
   isKeyError,
 };

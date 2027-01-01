@@ -44,7 +44,7 @@ function createTanya({ ask, quotaNotifier, ownerId, vision = createVision(), log
     }
     const prep = ask.prepare({
       guildId: i.guildId, userId: i.user.id, isOwner: String(i.user.id) === String(ownerId),
-      channelId: i.channelId, entry: 'slash', imageCount: imageRefs.length,
+      channelId: i.channelId, entry: 'slash', imageCount: imageRefs.length, userMessage: prompt,
     });
     if (!prep.ok) {
       const content = prep.quota ? quotaNotifier.text(prep.quota, { weight: prep.weight }) : (prep.silent ? MSG_SILENT : prep.message);

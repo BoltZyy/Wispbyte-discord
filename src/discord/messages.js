@@ -126,7 +126,7 @@ function registerMessageHandler(client, providers, config) {
       const prep = ask.prepare({
         guildId: message.guildId, userId: message.author.id, isOwner: isRealOwner,
         channelId: message.channel.id, entry: isCommand ? 'prefix' : isMentioned ? 'mention' : 'trigger',
-        imageCount: imageRefs.length,
+        imageCount: imageRefs.length, userMessage,
       });
       if (!prep.ok) {
         if (prep.quota) await quotaNotifier.notify(message, prep.quota, { weight: prep.weight });

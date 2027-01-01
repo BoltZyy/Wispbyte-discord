@@ -226,6 +226,14 @@ const MIGRATIONS = [
       ALTER TABLE usage_ledger ADD COLUMN image_bytes INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 10,
+    name: 'usage_category',
+    sql: `
+      -- Aditif: kategori routing lokal (simple/general/complex/coding/vision). Isi pesan TIDAK disimpan.
+      ALTER TABLE usage_ledger ADD COLUMN category TEXT;
+    `,
+  },
 ];
 
 module.exports = { MIGRATIONS };

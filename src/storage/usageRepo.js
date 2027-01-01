@@ -14,8 +14,8 @@ function createUsageRepo(db) {
     INSERT INTO usage_daily (day, scope, id, used) VALUES (?, ?, ?, MAX(0, ?))
     ON CONFLICT (day, scope, id) DO UPDATE SET used = MAX(0, used + ?)`);
   const insertLedger = db.prepare(`
-    INSERT INTO usage_ledger (day, created_at, guild_id, user_id, entry, guild_tier, user_tier, user_scope, charged_user, charged_guild, weight, image_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    INSERT INTO usage_ledger (day, created_at, guild_id, user_id, entry, guild_tier, user_tier, user_scope, charged_user, charged_guild, weight, image_count, category)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const selectLedger = db.prepare('SELECT * FROM usage_ledger WHERE id = ?');
   const updateLedger = db.prepare(`
     UPDATE usage_ledger SET status = ?, finished_at = ?, provider = ?, model = ?, attempts = ?, attempt_log = ?,
@@ -35,9 +35,9 @@ function createUsageRepo(db) {
       if (!Number.isInteger(d)) throw new TypeError('delta harus bilangan bulat');
       upsert.run(String(day), checkScope(scope), String(id), d, d);
     },
-    openLedger({ day, createdAt, guildId, userId, entry, guildTier, userTier, userScope = null, chargedUser = false, chargedGuild = false, weight = 1, imageCount = 0 }) {
+    openLedger({ day, createdAt, guildId, userId, entry, guildTier, userTier, userScope = null, chargedUser = false, chargedGuild = false, weight = 1, imageCount = 0, category = null }) {
       const res = insertLedger.run(String(day), createdAt, String(guildId), String(userId), String(entry), String(guildTier),
-        String(userTier), userScope, chargedUser ? 1 : 0, chargedGuild ? 1 : 0, weight, imageCount);
+        String(userTier), userScope, chargedUser ? 1 : 0, chargedGuild ? 1 : 0, weight, imageCount, category);
       return Number(res.lastInsertRowid);
     },
     getLedger(id) {
@@ -49,7 +49,7 @@ function createUsageRepo(db) {
         chargedUser: r.charged_user === 1, chargedGuild: r.charged_guild === 1, provider: r.provider, model: r.model,
         attempts: r.attempts, attemptLog: r.attempt_log === null ? null : JSON.parse(r.attempt_log), latencyMs: r.latency_ms,
         inputTokens: r.input_tokens, outputTokens: r.output_tokens, reason: r.reason,
-        weight: r.weight, imageCount: r.image_count, imageBytes: r.image_bytes,
+        weight: r.weight, imageCount: r.image_count, imageBytes: r.image_bytes, category: r.category,
       };
     },
     /** Hanya mengubah baris yang masih 'reserved'. Mengembalikan true bila baris berubah. */
@@ -69,7 +69,10 @@ function createUsageRepo(db) {
       const attempts = db.prepare('SELECT COALESCE(SUM(attempts), 0) AS n FROM usage_ledger WHERE day = ?').get(d).n;
       const img = db.prepare(`SELECT COALESCE(SUM(CASE WHEN image_count > 0 THEN 1 ELSE 0 END), 0) AS n, COALESCE(SUM(image_bytes), 0) AS bytes
         FROM usage_ledger WHERE day = ? AND status IN ('reserved', 'success', 'failed')`).get(d);
-      return { byStatus, byGuild, attempts, images: { requests: img.n, bytes: img.bytes } };
+      const byCategory = {};
+      for (const r of db.prepare(`SELECT COALESCE(category, 'n/a') AS c, COUNT(*) AS n FROM usage_ledger
+        WHERE day = ? AND status IN ('reserved', 'success', 'failed') GROUP BY c`).all(d)) byCategory[r.c] = r.n;
+      return { byStatus, byGuild, attempts, byCategory, images: { requests: img.n, bytes: img.bytes } };
     },
     prune({ countersBeforeDay, ledgerBeforeTs }) {
       const a = db.prepare('DELETE FROM usage_daily WHERE day < ?').run(String(countersBeforeDay)).changes;
