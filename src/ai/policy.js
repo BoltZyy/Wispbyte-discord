@@ -36,6 +36,8 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     trusted: intFromEnv(env.TRUSTED_USER_RPM, 30),
     member: intFromEnv(env.PUBLIC_USER_RPM, 2),
   };
+  // PUBLIC_ACCESS=0 menutup tier public (server tanpa otorisasi jadi diam). Default terbuka = perilaku tahap B-H.
+  const publicAccess = /^(1|true|on|yes)$/i.test(String(env.PUBLIC_ACCESS ?? '1'));
   const hits = new Map(); // userId -> timestamp permintaan yang diizinkan (jendela 1 menit)
   let lastSweep = 0;
 
@@ -69,7 +71,7 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     const row = storage.guilds.get(guildId);
     if (row?.status === 'disabled') return 'disabled';
     if (row?.status === 'authorized') return 'authorized';
-    return 'public';
+    return publicAccess ? 'public' : 'disabled'; // publik ditutup: diperlakukan seperti server nonaktif (diam)
   }
 
   /** Melempar AI_BLOCKED bila kill switch menolak; mengembalikan daftar provider nonaktif. */
@@ -124,7 +126,7 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     };
   }
 
-  return { evaluate, gate, limits };
+  return { evaluate, gate, limits, publicAccess };
 }
 
 module.exports = { createPolicy, MESSAGES };

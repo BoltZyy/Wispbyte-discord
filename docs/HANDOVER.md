@@ -405,3 +405,39 @@ Arah baru: Ovelia disiapkan menjadi bot publik (menggantikan "tidak ada rencana 
 - `ROUTER_ENABLED=0` mematikan routing (perilaku lama). Kategori dicatat di buku besar (skema v10, kolom `category`; tanpa isi pesan) dan tampil di `/system usage`.
 - Tidak dibuat: kategori `long_context` (riwayat dibatasi 6 giliran dan pesan Discord ≤2000/4000 karakter, jadi tidak relevan), dan Gemini Decisions API (butuh Vertex AI + kredensial Cloud + billing; env Wispbyte hanya berisi API key AI Studio; roadmap menetapkannya opsional setelah prasyarat terverifikasi).
 - Tes: `test/router.test.js`. Sandbox: 317/317 lulus (tiga kali berturut-turut).
+
+---
+
+## Tahap I — Kesiapan peluncuran (gerbang roadmap bagian 14)
+
+Status per gerbang ("Public launch gate", roadmap 14):
+
+1. Policy owner/trusted/public/blocked: DIUJI (test policy, kill switch, quota).
+2. Guild authorize/revoke: DIUJI (test guild; live di server uji).
+3. Public `!tanya` berhenti memanggil provider setelah kuota habis: DIUJI (quota-flow).
+4. Pesan kuota `/tanya` ephemeral: DIUJI (tanya.test).
+5. Kill switch persisten dan fail-closed: DIUJI (killswitch, system, restart).
+6. Batas global menghitung percobaan fallback: DITAMBAHKAN di tahap I. `GLOBAL_DAILY_ATTEMPT_LIMIT` (default 1000/hari). Setiap panggilan provider mengambil satu slot; provider yang dinonaktifkan tidak memakan slot. Batas permintaan (`GLOBAL_DAILY_REQUEST_LIMIT`) tetap ada.
+7. Validasi dan metering Vision: DIUJI (images, vision, vision-flow, vision-providers).
+8. Fallback berbiaya terbatas: DIUJI. Maks `AI_MAX_ATTEMPTS` (8) per pesan, tanpa retry, plus anggaran harian di atas.
+9. CI, tes unit, smoke dependensi asli: sandbox Node 22 lulus (321/321). CI GitHub memakai Node 22 dan 24; pastikan hijau di kedua versi setelah push.
+10. Uji live owner dan satu server authorized: MENUNGGU pengujian Anda.
+
+Celah yang DITERIMA dan perlu diketahui:
+- Tidak ada pelacakan token atau biaya dalam dolar. Perlindungan berbasis jumlah permintaan dan percobaan, bukan tagihan. Penyedia yang kuncinya tanpa billing aktif tidak bisa menagih; verifikasi itu di dashboard masing-masing.
+- Kesehatan provider dan kill switch (pause/cooldown) di memori untuk cooldown; mode kill switch dan kuota tersimpan di SQLite.
+- Satu proses saja. Beberapa proses butuh database/kontrol bersama (roadmap bagian 5).
+
+Saklar peluncuran:
+- `PUBLIC_ACCESS` (default `1` = terbuka, perilaku tahap B-H). Set `0` di env Wispbyte sebelum mengundang orang lain ke bot. Server tanpa otorisasi akan diam; server authorized dan server utama tetap dilayani.
+
+Playbook kunci bocor (roadmap bagian 5):
+1. `/system shutdown` (konfirmasi tombol).
+2. `/system provider-disable` untuk provider terdampak.
+3. Cabut/rotasi kunci di dashboard provider.
+4. Ganti env di Wispbyte, lalu restart.
+5. Uji dengan permintaan terkontrol.
+6. `/system provider-enable` dan `/system resume` (konfirmasi) setelah Anda setuju.
+
+Checklist Wispbyte (roadmap 10.4) dan pemeriksaan owner: lihat pesan rilis; ID owner masih default di `src/core/owner.js` sampai `OWNER_ID` dipastikan ada di env, baru boleh dihapus.
+- Tes: `test/launch.test.js`. Sandbox: 321/321 lulus.

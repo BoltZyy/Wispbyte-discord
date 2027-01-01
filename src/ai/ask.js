@@ -17,6 +17,7 @@ const { createHealth } = require('./health');
 
 const MSG_GENERIC = 'Maaf, semua layanan AI sedang bermasalah. Coba lagi beberapa saat ya 🙏';
 const MSG_UNAVAILABLE = '⚠️ Layanan AI sedang pemulihan karena provider bermasalah. Coba lagi sebentar ya 🙏';
+const MSG_ATTEMPT_CAP = '⏸️ Anggaran percobaan AI harian bot sudah habis. Coba lagi besok (reset 00:00 UTC).';
 const MSG_VISION_OFF = '🖼️ Analisis gambar tidak aktif di server ini. Kirim ulang tanpa gambar.';
 const MSG_NO_VISION = '🖼️ Tidak ada model yang mendukung gambar yang aktif saat ini.';
 const VISION_WEIGHT = 2; // permintaan bergambar memakai 2 slot kuota (user, server, dan global)
@@ -80,7 +81,17 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
             attemptLog.push({ provider: pid, model: mid, ok: true });
           }
         },
-        { beforeAttempt: policy.gate(decision), health, images: images.length ? images : undefined },
+        {
+          beforeAttempt: (attempt) => {
+            const gate = policy.gate(decision)(attempt);
+            if (gate === false) return false; // provider dinonaktifkan: dilewati, tidak dihitung
+            if (!usage.takeAttempt()) { // anggaran percobaan global habis: hentikan rantai
+              throw Object.assign(new Error(MSG_ATTEMPT_CAP), { code: 'AI_BLOCKED' });
+            }
+            return true;
+          },
+          health, images: images.length ? images : undefined,
+        },
       );
     } catch (err) {
       if (err instanceof VisionError) { // gagal sebelum provider dipanggil: kuota kembali penuh

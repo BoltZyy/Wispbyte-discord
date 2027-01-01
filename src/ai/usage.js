@@ -27,6 +27,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
     publicGuild: intFromEnv(env.PUBLIC_GUILD_DAILY_LIMIT, 10),
     authorizedGuild: intFromEnv(env.AUTHORIZED_GUILD_DAILY_LIMIT, 50),
     global: intFromEnv(env.GLOBAL_DAILY_REQUEST_LIMIT, 300),
+    attempts: intFromEnv(env.GLOBAL_DAILY_ATTEMPT_LIMIT, 1000),
   });
 
   function limitsFor({ guildId, guildTier, userTier }) {
@@ -106,11 +107,31 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
     }
   }
 
+  /**
+   * Mengambil satu slot percobaan provider dari anggaran harian global (fallback ikut terhitung).
+   * Dipanggil TEPAT sebelum provider dipanggil. false = anggaran habis, provider tidak dipanggil.
+   * Disimpan di usage_daily dengan scope 'global' dan id 'attempts' (tanpa perubahan skema).
+   */
+  function takeAttempt() {
+    try {
+      return storage.db.transaction(() => {
+        const day = dayKey(now());
+        if (storage.usage.count(day, 'global', 'attempts') >= cfg.attempts) return false;
+        storage.usage.add(day, 'global', 'attempts', 1);
+        return true;
+      });
+    } catch (err) {
+      log.error(`[Usage] Gagal mencatat percobaan (ditolak, fail-closed): ${err.message}`);
+      return false;
+    }
+  }
+
   function today() {
     const t = now();
     const day = dayKey(t);
     const globalUsed = storage.usage.count(day, 'global', 'all');
-    return { day, global: { used: globalUsed, limit: cfg.global }, ...storage.usage.summary(day) };
+    const attemptsUsed = storage.usage.count(day, 'global', 'attempts');
+    return { day, global: { used: globalUsed, limit: cfg.global }, attemptBudget: { used: attemptsUsed, limit: cfg.attempts }, ...storage.usage.summary(day) };
   }
 
   function prune() {
@@ -124,7 +145,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
   const describeLimits = () => `global ${cfg.global}/hari, user public ${cfg.publicUser}, server public ${cfg.publicGuild}, `
     + `anggota server utama ${cfg.homeUser}, server authorized ${cfg.authorizedGuild} (reset 00:00 UTC)`;
 
-  return { reserve, settle, today, prune, describeLimits, limits: cfg, dayKey };
+  return { reserve, settle, takeAttempt, today, prune, describeLimits, limits: cfg, dayKey };
 }
 
 module.exports = { createUsage, dayKey };
