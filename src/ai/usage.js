@@ -126,12 +126,36 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
     }
   }
 
+  /** Anggaran harian panggilan Decisions (hanya yang benar-benar dikirim ke Google). */
+  function takeDecision(limit) {
+    try {
+      return storage.db.transaction(() => {
+        const day = dayKey(now());
+        if (storage.usage.count(day, 'global', 'decisions') >= limit) return false;
+        storage.usage.add(day, 'global', 'decisions', 1);
+        return true;
+      });
+    } catch (err) {
+      log.error(`[Usage] Gagal mencatat panggilan Decisions: ${err.message}`);
+      return false;
+    }
+  }
+
+  /** Penghitung evaluasi shadow (agree/differ/fallback). Gagal diam-diam: evaluasi tidak boleh memengaruhi jawaban. */
+  function bump(id) {
+    try {
+      storage.db.transaction(() => storage.usage.add(dayKey(now()), 'global', `dec_${id}`, 1));
+    } catch { /* abaikan */ }
+  }
+
   function today() {
     const t = now();
     const day = dayKey(t);
     const globalUsed = storage.usage.count(day, 'global', 'all');
     const attemptsUsed = storage.usage.count(day, 'global', 'attempts');
-    return { day, global: { used: globalUsed, limit: cfg.global }, attemptBudget: { used: attemptsUsed, limit: cfg.attempts }, ...storage.usage.summary(day) };
+    const c = (id) => storage.usage.count(day, 'global', id);
+    const decisions = { calls: c('decisions'), agree: c('dec_agree'), differ: c('dec_differ'), fallback: c('dec_fallback') };
+    return { day, global: { used: globalUsed, limit: cfg.global }, attemptBudget: { used: attemptsUsed, limit: cfg.attempts }, decisions, ...storage.usage.summary(day) };
   }
 
   function prune() {
@@ -145,7 +169,7 @@ function createUsage({ storage, env = process.env, now = Date.now, log = console
   const describeLimits = () => `global ${cfg.global}/hari, user public ${cfg.publicUser}, server public ${cfg.publicGuild}, `
     + `anggota server utama ${cfg.homeUser}, server authorized ${cfg.authorizedGuild} (reset 00:00 UTC)`;
 
-  return { reserve, settle, takeAttempt, today, prune, describeLimits, limits: cfg, dayKey };
+  return { reserve, settle, takeAttempt, takeDecision, bump, today, prune, describeLimits, limits: cfg, dayKey };
 }
 
 module.exports = { createUsage, dayKey };

@@ -441,3 +441,18 @@ Playbook kunci bocor (roadmap bagian 5):
 
 Checklist Wispbyte (roadmap 10.4) dan pemeriksaan owner: lihat pesan rilis; ID owner masih default di `src/core/owner.js` sampai `OWNER_ID` dipastikan ada di env, baru boleh dihapus.
 - Tes: `test/launch.test.js`. Sandbox: 321/321 lulus.
+
+---
+
+## Gemini Decisions (REST) — tahap 1 & 2
+
+- Klien `src/ai/decisions.js`: `POST https://generativelanguage.googleapis.com/v1beta/decisions`, model `gemini-decision-2`, header `x-goog-api-key` (key AI Studio tier gratis). Tanpa SDK baru; `@google/genai` tidak diubah.
+- Diverifikasi langsung: uji kunci Termux menghasilkan HTTP 200, `total_output_tokens: 0`, satu pertanyaan `noul`, ~75 token input.
+- Hanya menghasilkan kategori (`simple`/`general`/`complex`/`coding`) dari satu pertanyaan `choice`. Tidak menjawab pengguna.
+- Mode: `off` (default, tanpa jaringan), `shadow` (panggilan dicatat, kesepakatan dengan router lokal dihitung, routing tetap lokal), `active` (kategori dipakai bila confidence ≥ `DECISIONS_MIN_CONFIDENCE`). Mode active BELUM diaktifkan; aktifkan hanya setelah evaluasi shadow.
+- Cakupan default: server utama dan authorized. Gambar tidak pernah dikirim. Input dipotong 1.500 karakter dan diperlakukan sebagai data tidak tepercaya.
+- Fallback ke router lokal pada: timeout, 429/5xx/jaringan, 400 (termasuk safety), JSON/bentuk rusak, kategori di luar enum, confidence rendah, anggaran harian habis, cooldown kesehatan (`gemini-decisions`).
+- Anggaran harian: `DECISIONS_DAILY_LIMIT` (default 9000). Hitungan shadow di `/system usage`: panggilan, sepakat, beda, fallback.
+- Kerahasiaan: key hanya di header; tidak masuk URL, log, error, atau ledger; isi pesan tidak dicatat.
+- Keterbatasan: di mode active, kolom `category` di buku besar masih kategori lokal (tidak diperbarui). Tidak ada skema baru (hitungan memakai `usage_daily`).
+- Tes: `test/decisions.test.js` (17 tes). Sandbox: 338/338 lulus.

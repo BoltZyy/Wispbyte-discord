@@ -84,6 +84,7 @@ function createSystem({ killSwitch, ownerId, usage = null, trusted = null, healt
       `Berhasil: ${st.success || 0} · Gagal: ${st.failed || 0} · Dibatalkan: ${st.cancelled || 0} · Berjalan: ${st.reserved || 0}`,
       `Percobaan provider (termasuk fallback): ${u.attempts}`,
       `Anggaran percobaan provider: ${u.attemptBudget.used}/${u.attemptBudget.limit}`,
+      `Gemini Decisions: ${u.decisions.calls} panggilan · sepakat ${u.decisions.agree} · beda ${u.decisions.differ} · fallback ${u.decisions.fallback}`,
       `Permintaan bergambar: ${u.images.requests} (${Math.round((u.images.bytes / (1024 * 1024)) * 10) / 10} MB)`,
     ];
     const cats = Object.entries(u.byCategory || {}).sort((a, b) => b[1] - a[1]);

@@ -27,6 +27,7 @@ const { buildGuildCommandList, createGuildAdmin } = require('./discord/guild');
 const { buildTanyaCommandList, createTanya } = require('./discord/tanya');
 const { createAsk } = require('./ai/ask');
 const { createVision } = require('./ai/vision');
+const { createDecisions } = require('./ai/decisions');
 const { createHealth } = require('./ai/health');
 const { createQuotaNotifier } = require('./discord/quotaNotice');
 const { DEFAULT_SYSTEM_PROMPT } = require('./ai/persona');
@@ -125,7 +126,10 @@ async function main() {
   const systemPromptValue = process.env.SYSTEM_PROMPT || process.env.Personality;
   const quotaNotifier = createQuotaNotifier();
   const effectivePrompt = systemPromptValue?.trim() || DEFAULT_SYSTEM_PROMPT;
-  const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt, health });
+  // Gemini Decisions memakai key Gemini pertama (tanpa env baru). Mati kecuali DECISIONS_MODE diset.
+  const decisions = createDecisions({ apiKey: process.env.GEMINI_KEY_1 || process.env.Gemini_API, health, usage });
+  if (decisions.enabled) console.log(`[Decisions] mode=${decisions.mode} cakupan=${decisions.scope} timeout=${decisions.timeoutMs}ms batas=${decisions.dailyLimit}/hari`);
+  const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt, health, decisions });
   const vision = createVision();
   const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID, vision });
 

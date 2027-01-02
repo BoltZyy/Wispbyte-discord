@@ -29,7 +29,7 @@ const MSG_NO_MODEL = '⚠️ Tidak ada model yang bisa dicoba (cek PROVIDER_MODE
 // ROUTER_ENABLED=0/false mematikan pengurutan per kategori (perilaku lama: urutan rencana apa adanya).
 const ROUTER_ON_BY_DEFAULT = !/^(0|false|off)$/i.test(String(process.env.ROUTER_ENABLED || '1'));
 
-function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health = createHealth(), routerEnabled = ROUTER_ON_BY_DEFAULT, log = console, conv = conversations }) {
+function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health = createHealth(), routerEnabled = ROUTER_ON_BY_DEFAULT, decisions = null, log = console, conv = conversations }) {
   function prepare({ guildId, userId, isOwner = false, channelId, entry, imageCount = 0, userMessage = '' }) {
     if (!providers.length) return { ok: false, message: MSG_NO_PROVIDER };
     const decision = policy.evaluate({ guildId, userId, isOwner });
@@ -48,13 +48,14 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
     const weight = hasImages ? VISION_WEIGHT : 1;
     const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier, weight, imageCount, category });
     if (!reservation.ok) return { ok: false, quota: reservation.reason, weight, message: null };
-    return { ok: true, ticket: { decision, plan, reservation, channelId, userId, imageCount, category, done: false } };
+    return { ok: true, ticket: { decision, plan, basePlan, routerOn: routerEnabled, manual: Boolean(modelConfig?.activeProviderType), reservation, channelId, userId, imageCount, category, done: false } };
   }
 
   async function run(ticket, { userMessage, getContextNotes = async () => [], loadImages = null }) {
     ticket.done = true;
     const { decision, reservation, channelId, userId } = ticket;
     let { plan } = ticket;
+    let decisionNote = null;
     const attemptLog = []; // hanya metadata percobaan: provider, model, hasil. Tanpa isi pesan.
     let images = [];
     let imageBytes = 0;
@@ -67,6 +68,22 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
         plan = filterPlanForImages(plan, { imageCount: images.length, imageBytes }); // ukuran asli diketahui sekarang
         if (plan.length === 0) throw new VisionError('no_model', '🖼️ Tidak ada model yang bisa memproses gambar sebesar itu saat ini.');
       }
+      // Gemini Decisions: hanya tanpa gambar, hanya dalam cakupan, dan tidak pernah melempar.
+      if (decisions && decisions.enabled && ticket.imageCount === 0 && decisions.inScope(decision.guildTier)) {
+        const d = await decisions.classify(userMessage);
+        if (d.ok) {
+          const agree = d.category === ticket.category;
+          usage.bump(agree ? 'agree' : 'differ');
+          decisionNote = `${decisions.mode} lokal=${ticket.category} decision=${d.category} conf=${d.confidence.toFixed(2)}`;
+          if (decisions.mode === 'active') {
+            plan = routePlanByCategory(ticket.basePlan, d.category, { enabled: ticket.routerOn, manual: ticket.manual });
+          }
+        } else {
+          usage.bump('fallback');
+        }
+      }
+      if (decisionNote) log.log(`[Decisions] ${decisionNote}`);
+
       const notes = await getContextNotes();
       result = await generateWithFallback(
         plan, withContextNote(systemPrompt, notes),
