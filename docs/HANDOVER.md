@@ -457,3 +457,8 @@ Checklist Wispbyte (roadmap 10.4) dan pemeriksaan owner: lihat pesan rilis; ID o
 - Keterbatasan: di mode active, kolom `category` di buku besar masih kategori lokal (tidak diperbarui). Tidak ada skema baru (hitungan memakai `usage_daily`).
 - Tes: `test/decisions.test.js` (17 tes). Sandbox: 338/338 lulus.
 - Log per permintaan (tahap log-transparan): `[Router] kategori=... tier=...` dan `[Decisions] tier=... lokal=... status=...` dengan status `off`, `skip:cakupan(<tier>)`, `skip:gambar`, `shadow|active:sepakat|beda decision=... conf=...`, atau `fallback:<alasan>` (`cap`, `cooldown`, `timeout`, `http_<kode>`, `low_confidence`, `bad_shape`, dll.). Percobaan provider menampilkan durasi: `failed after <ms>ms`.
+
+## OWNER_ID tanpa default di source
+
+- `src/core/owner.js`: `OWNER_ID` hanya dari env. Kosong = tidak ada owner (fail-closed), dan peringatan dicetak saat start. ID owner tidak boleh tertulis di source; tes `test/owner.test.js` memeriksa ini.
+- Verifikasi: env Wispbyte `OWNER_ID` = ID Discord owner (dikonfirmasi pengguna).

@@ -120,7 +120,7 @@ test('audit: validasi masukan dan ID Discord disimpan sebagai teks tanpa kehilan
   assert.throws(() => a.log({ guildId: 'G1', action: 'x', status: 'sukses' }), /status tidak valid/);
   assert.throws(() => a.log({ action: 'x' }), /guildId wajib/);
   assert.throws(() => a.log({ guildId: 'G1' }), /action wajib/);
-  const big = '1091901409668124805';
+  const big = '1234567890123456789';
   a.log({ guildId: big, action: 'warn', targetId: big });
   assert.equal(a.list({ guildId: big })[0].targetId, big);
   db.close();

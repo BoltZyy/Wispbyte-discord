@@ -17,7 +17,10 @@
 /* =========================================================================
  * OWNER RECOGNITION & SESSION STORE (auto-cleanup, bounded)
  * ========================================================================= */
-const OWNER_ID          = process.env.OWNER_ID || '1091901409668124805';
+// OWNER_ID WAJIB dari env (tanpa default di source). Kosong = TIDAK ADA owner: semua command owner
+// ditolak (fail-closed). Bot tetap berjalan, dan peringatan dicetak sekali saat start.
+const OWNER_ID          = (process.env.OWNER_ID || '').trim() || null;
+if (!OWNER_ID) console.error('[Owner] OWNER_ID belum diisi di env — tidak ada owner; semua command owner ditolak.');
 const OWNER_SESSION_TTL = 10 * 60 * 1000; // 10 menit
 const ownerSessionStore = new Map(); // guildId -> timestamp pengenalan terakhir
 // Regex trigger klaim identitas — diperluas supaya menangkap frasa dengan
