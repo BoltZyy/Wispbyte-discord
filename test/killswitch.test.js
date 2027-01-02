@@ -23,7 +23,7 @@ function setup(env = {}) {
   const storage = initStorage({ dbPath, log: silent });
   const killSwitch = createKillSwitch({ storage });
   let t = 1_000_000;
-  const policy = createPolicy({ storage, killSwitch, ownerGuildId: OG, env, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch, ownerGuildId: OG, env, now: () => t });
   return { dir, dbPath, storage, killSwitch, policy, tick: (ms) => { t += ms; } };
 }
 
@@ -63,7 +63,7 @@ test('DM tidak mendapat AI (tidak ada tier untuk dibatasi)', () => {
 });
 
 test('fail-closed: database tidak ada, atau nilai mode rusak -> AI ditolak dan gerbang melempar AI_BLOCKED', () => {
-  const none = createPolicy({ storage: null, killSwitch: createKillSwitch({ storage: null }), ownerGuildId: OG });
+  const none = createPolicy({ requireConsent: false,  storage: null, killSwitch: createKillSwitch({ storage: null }), ownerGuildId: OG });
   assert.equal(none.evaluate({ guildId: OG, userId: 'U1' }).message, MESSAGES.db);
   const s = setup();
   s.storage.settings.set('_system', 'ai.mode', 'ngawur');

@@ -20,7 +20,7 @@ function world(env = {}) {
   storage.guilds.setStatus(G, 'authorized', { actorId: 'OWN' });
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', ...env };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: 'HOME', env: e, now: () => t, log: silent });
   const calls = [];
   const mk = (id, type, fail) => ({ id, type, generateReply: async (s, h, m, modelId) => { calls.push(id); if (fail) throw Object.assign(new Error('x'), { status: 500 }); return 'ok'; } });
@@ -68,7 +68,7 @@ test('PUBLIC_ACCESS=0: server tanpa otorisasi diam; authorized dan server utama 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelia-pa-'));
   const storage = initStorage({ dbPath: path.join(dir, 'pa.sqlite'), log: silent });
   storage.guilds.setStatus(G, 'authorized', { actorId: 'OWN' });
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: { PUBLIC_ACCESS: '0', PUBLIC_USER_RPM: '100' }, now: () => Date.UTC(2026, 11, 30) });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: { PUBLIC_ACCESS: '0', PUBLIC_USER_RPM: '100' }, now: () => Date.UTC(2026, 11, 30) });
   assert.equal(policy.publicAccess, false);
   const pub = policy.evaluate({ guildId: '100000000000000009', userId: 'U1' });
   assert.equal(pub.allowed, false);

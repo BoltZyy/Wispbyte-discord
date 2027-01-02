@@ -38,6 +38,13 @@ class ConversationStore {
   }
 
   clear(channelId, userId) { this.store.delete(this.key(channelId, userId)); }
+  /** Menghapus riwayat seorang pengguna di semua channel (kunci berakhiran ":<userId>"). */
+  clearUser(userId) {
+    const suffix = `:${userId}`;
+    let removed = 0;
+    for (const key of this.store.keys()) if (key.endsWith(suffix)) { this.store.delete(key); removed++; }
+    return removed;
+  }
 
   // Hapus semua riwayat milik satu channel (semua user) — dipakai /resethistory channel.
   clearChannel(channelId) {

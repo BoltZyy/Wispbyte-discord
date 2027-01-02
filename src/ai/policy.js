@@ -8,10 +8,12 @@
  * User tier:   owner (OWNER_ID) | trusted (daftar di database) | member. Batas per menit per tier.
  * Kuota harian dan batas global ada di src/ai/usage.js (dipesan setelah keputusan ini, sebelum provider).
  * ========================================================================= */
+const { TERMS_VERSION, PRIVACY_VERSION } = require('../core/legal');
 const WINDOW_MS = 60 * 1000;
 
 const MESSAGES = Object.freeze({
   dm: '⚠️ Layanan AI hanya tersedia di dalam server.',
+  consent: '📜 Sebelum memakai fitur AI, baca dan setujui ketentuannya dengan perintah /terms.\n📜 Before using AI features, read and accept the terms with /terms.',
   db: '⚠️ Layanan AI sementara tidak tersedia. Coba lagi nanti.',
   pause: '⏸️ Layanan AI sedang dijeda oleh pengembang. Coba lagi nanti.',
   publicShutdown: '🔒 Layanan AI untuk server publik sedang dihentikan sementara.',
@@ -30,7 +32,7 @@ function blockedError(message) {
   return err;
 }
 
-function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env = process.env, now = Date.now }) {
+function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env = process.env, now = Date.now, requireConsent = true }) {
   const limits = {
     owner: intFromEnv(env.OWNER_USER_RPM, 60),
     trusted: intFromEnv(env.TRUSTED_USER_RPM, 30),
@@ -90,6 +92,24 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     return disabled;
   }
 
+  /**
+   * Status persetujuan pengguna untuk fitur AI: 'ok' | 'none' | 'withdrawn' | 'outdated' | 'age' | 'db'.
+   * Berlaku untuk SEMUA tier (termasuk owner dan trusted). Fail-closed bila database tidak terbaca.
+   */
+  function consentStatus(userId) {
+    if (!requireConsent) return 'ok';
+    try {
+      const row = storage.consents.get(String(userId));
+      if (!row) return 'none';
+      if (row.withdrawnAt) return 'withdrawn';
+      if (row.termsVersion !== TERMS_VERSION || row.privacyVersion !== PRIVACY_VERSION) return 'outdated';
+      if (!row.age18Confirmed) return 'age';
+      return 'ok';
+    } catch {
+      return 'db';
+    }
+  }
+
   /** Keputusan awal sebelum typing/fallback. Tidak melempar. */
   function evaluate({ guildId, userId, isOwner = false }) {
     if (!guildId) return { allowed: false, message: MESSAGES.dm };
@@ -107,12 +127,13 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
     } catch (err) {
       return { allowed: false, message: err.message };
     }
+    if (consentStatus(userId) !== 'ok') return { allowed: false, needsConsent: true, message: MESSAGES.consent };
     const userTier = isOwner ? 'owner' : (trusted && trusted.has(userId) ? 'trusted' : 'member');
     const limit = limits[userTier];
     if (overLimit(String(userId), limit)) {
       return { allowed: false, message: `⏳ Terlalu banyak permintaan. Coba lagi sebentar (maks ${limit}x/menit).` };
     }
-    return { allowed: true, guildTier: tier, userTier, disabledProviders };
+    return { allowed: true, guildTier: tier, userTier, userId: String(userId), disabledProviders };
   }
 
   /**
@@ -121,12 +142,14 @@ function createPolicy({ storage, killSwitch, trusted = null, ownerGuildId, env =
    */
   function gate(decision) {
     return ({ provider }) => {
+      // Penarikan persetujuan di tengah rantai juga menghentikan percobaan berikutnya.
+      if (requireConsent && decision.userId && consentStatus(decision.userId) !== 'ok') throw blockedError(MESSAGES.consent);
       const disabled = checkState(decision.guildTier);
       return !disabled.includes(provider.type);
     };
   }
 
-  return { evaluate, gate, limits, publicAccess };
+  return { evaluate, gate, limits, publicAccess, consentStatus };
 }
 
 module.exports = { createPolicy, MESSAGES };

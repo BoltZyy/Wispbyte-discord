@@ -41,7 +41,7 @@ function world({ env = {}, fetchImpl = fetchOk(), replyImpl = () => 'jawaban' } 
   storage.guilds.setStatus(AUTH, 'authorized', { actorId: 'OWN' });
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', ...env };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
   const calls = [];
   const mk = (id, type) => ({ id, type, generateReply: async (sys, hist, msg, modelId, opts) => { calls.push({ id, modelId, msg, images: opts?.images }); return replyImpl(calls.length); } });

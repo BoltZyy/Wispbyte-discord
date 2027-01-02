@@ -25,6 +25,7 @@ const { createTrusted } = require('./ai/trusted');
 const { buildSystemCommandList, createSystem } = require('./discord/system');
 const { buildGuildCommandList, createGuildAdmin } = require('./discord/guild');
 const { buildTanyaCommandList, createTanya } = require('./discord/tanya');
+const { buildConsentCommandList, createConsent } = require('./discord/consent');
 const { createAsk } = require('./ai/ask');
 const { createVision } = require('./ai/vision');
 const { createDecisions } = require('./ai/decisions');
@@ -132,8 +133,9 @@ async function main() {
   const ask = createAsk({ providers, policy, usage, modelConfig, systemPrompt: effectivePrompt, health, decisions });
   const vision = createVision();
   const tanya = createTanya({ ask, quotaNotifier, ownerId: OWNER_ID, vision });
+  const consent = createConsent({ storage, usage, conversations: require('./core/conversations').conversations, trusted });
 
-  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya });
+  registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya, consent });
   registerMessageHandler(client, providers, {
     prefix:       prefixValue,
     systemPrompt: systemPromptValue,
@@ -153,7 +155,7 @@ async function main() {
     const rest = new REST({ version: '10' }).setToken(token);
     try {
       console.log('Refreshing application (/) commands...');
-      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList(), ...buildSystemCommandList(), ...buildGuildCommandList(), ...buildTanyaCommandList()] });
+      await rest.put(Routes.applicationCommands(client.user.id), { body: [...buildCommandList(), ...buildModerationCommandList(), ...buildVerificationCommandList(), ...buildBannedWordCommandList(), ...buildModpassCommandList(), ...buildSoftbanVerifyCommandList(), ...buildSystemCommandList(), ...buildGuildCommandList(), ...buildTanyaCommandList(), ...buildConsentCommandList()] });
       console.log('Successfully reloaded application (/) commands.');
     } catch (error) {
       console.error('Failed to register slash commands:', error);

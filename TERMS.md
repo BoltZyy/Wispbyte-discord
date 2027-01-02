@@ -25,7 +25,7 @@
 
 **6. Age.** The AI features are intended only for users who are 18 years of age or older. Discord itself requires users to be at least 13. You are responsible for using the bot honestly. This is a self-declaration and is not verified by the bot.
 
-**7. Consent (current status).** The bot does **not yet** have a consent mechanism. There is no command to accept these terms, withdraw consent, or delete data in Discord, and the bot does not record acceptance. Until such a mechanism is implemented, use of the bot is the only form of acceptance. This does not replace explicit consent where the law requires it.
+**7. Consent.** AI features are available only after you accept these terms with `/terms`. Accepting records your user ID, the version of these terms and the privacy policy, the time, and your statement that you are 18 or older. You can withdraw consent at any time with `/terms`; AI features then stop for you, including in the middle of a request. Every role, including the owner and Trusted users, must accept. Non-AI features such as moderation and verification do not depend on this consent. If these terms change materially, the version is updated and you are asked to accept again before using AI features.
 
 **8. No warranty.** The software and this instance are provided without any warranty, express or implied, to the extent permitted by applicable law.
 
@@ -57,7 +57,7 @@
 
 **6. Usia.** Fitur AI hanya ditujukan untuk pengguna berusia 18 tahun atau lebih. Discord sendiri mensyaratkan usia minimal 13 tahun. Anda bertanggung jawab untuk menggunakan bot ini dengan jujur. Ini adalah pernyataan diri dan tidak diverifikasi oleh bot.
 
-**7. Persetujuan (status saat ini).** Bot **belum** memiliki mekanisme persetujuan. Tidak ada perintah untuk menerima ketentuan ini, menarik persetujuan, atau menghapus data di Discord, dan bot tidak mencatat penerimaan. Sampai mekanisme tersebut diterapkan, pemakaian bot adalah satu-satunya bentuk penerimaan. Ini tidak menggantikan persetujuan eksplisit jika hukum mewajibkannya.
+**7. Persetujuan.** Fitur AI hanya bisa dipakai setelah Anda menerima ketentuan ini dengan `/terms`. Penerimaan dicatat bersama ID Anda, versi ketentuan dan kebijakan privasi, waktu, dan pernyataan bahwa Anda berusia 18 tahun atau lebih. Anda dapat menarik persetujuan kapan saja dengan `/terms`; fitur AI langsung berhenti untuk Anda, termasuk di tengah permintaan. Setiap peran, termasuk owner dan pengguna Trusted, wajib menerima. Fitur non-AI seperti moderasi dan verifikasi tidak bergantung pada persetujuan ini. Jika ketentuan berubah secara material, versinya diperbarui dan Anda diminta menyetujui ulang sebelum memakai fitur AI.
 
 **8. Tanpa jaminan.** Software dan instance ini disediakan tanpa jaminan apa pun, tersurat maupun tersirat, sejauh diizinkan hukum yang berlaku.
 

@@ -367,7 +367,19 @@ test('hanya gemini-1 (rusak) + gemini-2 (sehat): SELALU berakhir di gemini-2, da
 }));
 
 /* ================= 5. smoke: main() + alur pesan (discord.js di-stub) ================= */
-const fakeMessage = (content, uid, replies) => ({
+// Persetujuan ketentuan (consent) disemai lewat repository yang sama dengan pengguna sungguhan,
+// di database salinan uji (tmp/data/ovelia.sqlite). Tes ini menguji alur AI, bukan gerbang consent.
+const seededConsent = new Set();
+function seedConsent(uid) {
+  if (seededConsent.has(uid)) return;
+  seededConsent.add(uid);
+  const { initStorage: initS } = require(path.join(tmp, 'src', 'storage'));
+  const { TERMS_VERSION, PRIVACY_VERSION } = require(path.join(tmp, 'src', 'core', 'legal'));
+  const s = initS({ dbPath: path.join(tmp, 'data', 'ovelia.sqlite'), log: { log() {}, warn() {}, error() {} } });
+  s.consents.accept(uid, { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, at: Date.now() });
+  s.close();
+}
+const fakeMessage = (content, uid, replies) => (seedConsent(uid), {
   author: { id: uid, bot: false }, content, guildId: 'G1', reference: null,
   mentions: { has: (id) => id === 'BOT' },
   channel: { id: 'C1', sendTyping: async () => {}, send: async () => {}, messages: { fetch: async () => null } },
@@ -392,8 +404,8 @@ test('smoke: main() login, wiring event, registrasi 11 command inti + modul lain
   await c.once_[discordStub.Events.ClientReady]();
   // 11 command inti + 5 moderasi + 1 verification + 1 banned-word + 1 modpass + 1 softban-verify + 1 system.
   const names = rec.restPut[0].map((c) => c.find((e) => e[0] === 'setName')[1][0]);
-  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify', 'system', 'guild', 'tanya']);
-  assert.equal(rec.restPut[0].length, 23);
+  assert.deepEqual(names.slice(11), ['warn', 'warnings', 'warning-remove', 'modconfig', 'backup', 'verification', 'banned-word', 'modpass', 'softban-verify', 'system', 'guild', 'tanya', 'terms', 'privacy']);
+  assert.equal(rec.restPut[0].length, 25);
   // Golden: definisi 11 slash command inti harus identik dengan versi sebelum modularisasi.
   const goldenPath = path.join(__dirname, 'fixtures', 'commands.golden.json');
   const actual = JSON.stringify(rec.restPut[0].slice(0, 11), null, 2) + '\n';

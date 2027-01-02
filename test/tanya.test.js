@@ -36,7 +36,7 @@ function setup({ env = {}, reply = () => 'jawaban' } = {}) {
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', ...env };
   const killSwitch = createKillSwitch({ storage });
-  const policy = createPolicy({ storage, killSwitch, ownerGuildId: HOME, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch, ownerGuildId: HOME, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
   const provider = { id: 'groq-1', type: 'groq', calls: 0 };
   provider.generateReply = async () => { provider.calls++; return reply(provider.calls); };
@@ -137,7 +137,7 @@ test('/tanya: prompt kosong ditolak; interaksi lain diabaikan', async () => {
 
 test('ask.abandon: reservasi yang tidak pernah dijalankan mengembalikan kuota', () => {
   const s = setup({ env: { PUBLIC_USER_DAILY_LIMIT: '1' } });
-  const ask = createAsk({ providers: [s.provider], policy: createPolicy({ storage: s.storage, killSwitch: createKillSwitch({ storage: s.storage }), ownerGuildId: HOME, now: () => Date.UTC(2026, 11, 30) }), usage: s.usage, modelConfig: { activeProviderType: null, activeModelId: null }, systemPrompt: 'x', log: silent });
+  const ask = createAsk({ providers: [s.provider], policy: createPolicy({ requireConsent: false,  storage: s.storage, killSwitch: createKillSwitch({ storage: s.storage }), ownerGuildId: HOME, now: () => Date.UTC(2026, 11, 30) }), usage: s.usage, modelConfig: { activeProviderType: null, activeModelId: null }, systemPrompt: 'x', log: silent });
   const prep = ask.prepare({ guildId: G, userId: 'U9', channelId: 'C', entry: 'prefix' });
   assert.equal(prep.ok, true);
   assert.equal(s.storage.usage.count('2026-12-30', 'user', 'U9'), 1);
@@ -157,7 +157,7 @@ function visionWorld({ guildStatus = 'authorized', env = {}, fetchBuf = fxImg.pn
   if (guildStatus) storage.guilds.setStatus(G, guildStatus, { actorId: OWNER });
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', ...env };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
   const seen = [];
   const provider = { id: 'gemini-1', type: 'gemini', generateReply: async (s, h, m, modelId, o) => { seen.push({ modelId, images: o?.images }); return 'lihat: kucing'; } };

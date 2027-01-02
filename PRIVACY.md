@@ -18,6 +18,7 @@ Contact / Kontak: Discord **@boltz4_v** (DM).
 - **The message you reply to** when you ask the bot, for context.
 - **Usage counters** per user and per server, for quotas.
 - **Moderation and verification data**: warnings, moderation logs, and verification records. Verification answers are stored as a hash, not as plain text.
+- **Consent record** (only if you use AI features): your user ID, the version of these terms and the privacy policy, the time you accepted, your statement that you are 18 or older, and the time you withdrew, if you did.
 - **Server settings and access lists**: channels, rules, welcome messages, server authorisation status, and lists of trusted and blocked user IDs.
 
 **Not stored on disk:** the content of AI conversations. Conversation history is kept in memory only, for up to 30 minutes of inactivity, with at most the last six exchanges.
@@ -45,9 +46,10 @@ Providers process data under their own terms. BoltZyy cannot delete data that a 
 Only the operator and people the operator authorises. Backups contain data for all servers served by the instance and are sent to a Discord channel. **Anyone who can read that channel can read the backups.** Keeping the backup channel private, and controlling who can access it, is the responsibility of the operator of the instance. The bot does not check whether the channel is private.
 
 **5. Your choices**
-- To ask what data is held about you, or to request deletion, contact Discord **@boltz4_v**.
+- Use `/privacy` to see what is deleted and to delete your data. Deletion removes your consent record, your usage history, your in-memory conversation, and your Trusted status. Moderation logs, warnings, blocklist entries, and audit records are kept, as the server needs them for safety; they may contain your user ID. Data already sent to AI providers must be requested from them directly.
+- To ask what data is held about you, contact Discord **@boltz4_v**.
 - Removing a user ID from a list (for example, unblocking or removing trusted status) is done by the operator.
-- **Not yet available:** `/terms` and `/privacy` commands for accepting terms, withdrawing consent, or deleting your data directly in Discord. These are planned but not implemented in this version. Until they exist, requests go through the contact above.
+- Use `/terms` to accept the terms, or to withdraw your consent at any time. Withdrawal stops AI features for you immediately.
 - Data already sent to a third-party provider must be requested from that provider.
 
 **6. Age**
@@ -70,6 +72,7 @@ This policy may be updated. Its date shows the last change. The policy describes
 - **Pesan yang Anda balas** saat meminta bot, sebagai konteks.
 - **Penghitung pemakaian** per pengguna dan per server, untuk kuota.
 - **Data moderasi dan verifikasi**: peringatan, log moderasi, dan catatan verifikasi. Jawaban verifikasi disimpan sebagai hash, bukan teks asli.
+- **Catatan persetujuan** (hanya jika Anda memakai fitur AI): ID Anda, versi ketentuan dan kebijakan privasi, waktu menerima, pernyataan bahwa Anda berusia 18 tahun atau lebih, dan waktu penarikan jika ada.
 - **Pengaturan server dan daftar akses**: channel, aturan, pesan selamat datang, status otorisasi server, dan daftar ID pengguna Trusted dan diblokir.
 
 **Yang tidak disimpan ke disk:** isi percakapan AI. Riwayat percakapan hanya ada di memori, paling lama 30 menit tanpa aktivitas, dan berisi paling banyak enam giliran terakhir.
@@ -98,8 +101,9 @@ Hanya operator dan orang yang diberi wewenang oleh operator. Cadangan berisi dat
 
 **5. Pilihan Anda**
 - Untuk menanyakan data apa yang tersimpan tentang Anda, atau meminta penghapusan, hubungi Discord **@boltz4_v**.
-- Menghapus ID dari daftar (misalnya membuka blokir atau mencabut status Trusted) dilakukan oleh operator.
-- **Belum tersedia:** perintah `/terms` dan `/privacy` untuk menerima ketentuan, menarik persetujuan, atau menghapus data langsung di Discord. Fitur ini direncanakan tetapi belum ada di versi ini. Sampai ada, permintaan dilakukan lewat kontak di atas.
+- Menghapus ID dari daftar blokir dilakukan oleh operator.
+- Gunakan `/terms` untuk menerima ketentuan, atau menarik persetujuan kapan saja. Penarikan langsung menghentikan fitur AI untuk Anda.
+- Gunakan `/privacy` untuk melihat apa yang dihapus dan menghapus data Anda. Penghapusan menghapus catatan persetujuan, riwayat pemakaian, riwayat percakapan di memori, dan status Trusted Anda. Log moderasi, peringatan, daftar blokir, dan catatan audit tetap disimpan karena dibutuhkan server untuk keamanan; catatan itu mungkin memuat ID pengguna Anda. Data yang sudah dikirim ke penyedia AI harus diminta langsung ke penyedia tersebut.
 - Data yang sudah dikirim ke penyedia pihak ketiga harus diminta langsung ke penyedia tersebut.
 
 **6. Usia**

@@ -12,9 +12,10 @@ const { blocklist, modelConfig, responders, saveBlocklist, saveModelConfig, save
 // Command yang mengubah/membaca data GLOBAL (dipakai semua server): khusus owner bot.
 const OWNER_ONLY_COMMANDS = new Set(['setwelcome', 'testwelcome', 'create', 'edit', 'list', 'delete', 'blockuser', 'unblockuser', 'guild']);
 
-function registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya } = {}) {
+function registerInteractionHandler(client, providers, { moderation, verification, bannedWords, wordFilter, softbanVerify, system, guildAdmin, tanya, consent } = {}) {
   client.on('interactionCreate', async (interaction) => {
     try {
+      if (consent && await consent.handle(interaction)) return;          // /terms, /privacy, dan tombol cns:*
       if (system && await system.handle(interaction)) return;             // /system dan tombol sys:*
       if (guildAdmin && await guildAdmin.handle(interaction)) return;    // /guild (owner-only)
       if (tanya && await tanya.handle(interaction)) return;             // /tanya (jalur AI tunggal)

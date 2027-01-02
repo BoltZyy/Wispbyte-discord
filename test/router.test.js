@@ -102,7 +102,7 @@ function world(env = {}) {
   const storage = initStorage({ dbPath: path.join(dir, 'r.sqlite'), log: silent });
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', PUBLIC_USER_DAILY_LIMIT: '50', PUBLIC_GUILD_DAILY_LIMIT: '50', ...env };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: 'HOME', env: e, now: () => t, log: silent });
   const first = [];
   const mk = (id, type) => ({ id, type, generateReply: async (s, h, m, modelId) => { first.push(modelId); return 'ok'; } });

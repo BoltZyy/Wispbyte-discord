@@ -20,6 +20,7 @@ const { buildSoftbanVerifyCommandList } = require('../src/discord/softbanVerify'
 const { buildSystemCommandList } = require('../src/discord/system');
 const { buildGuildCommandList } = require('../src/discord/guild');
 const { buildTanyaCommandList } = require('../src/discord/tanya');
+const { buildConsentCommandList } = require('../src/discord/consent');
 
 const providers = bot.buildProviderRegistry({ GEMINI_KEY_1: 'x', GEMINI_KEY_2: 'x', GROQ_KEY: 'x', OPENROUTER_KEY: 'x' });
 assert.deepEqual(providers.map((p) => p.id), ['gemini-1', 'gemini-2', 'groq-1', 'openrouter-1']);
@@ -45,6 +46,8 @@ assert.deepEqual(sbCommands[0].options.map((o) => o.name), ['start', 'approve', 
 const guildCommands = buildGuildCommandList();
 assert.deepEqual(guildCommands.map((c) => c.name), ['guild']);
 assert.deepEqual(guildCommands[0].options.map((o) => o.name), ['authorize', 'revoke', 'disable', 'configure', 'info', 'list']);
+const consentCommands = buildConsentCommandList();
+assert.deepEqual(consentCommands.map((c) => c.name), ['terms', 'privacy']);
 const tanyaCommands = buildTanyaCommandList();
 assert.deepEqual(tanyaCommands.map((c) => c.name), ['tanya']);
 assert.deepEqual(tanyaCommands[0].options.map((o) => o.name), ['prompt', 'gambar', 'gambar_2', 'gambar_3']);
@@ -68,4 +71,4 @@ assert.equal(storage.settings.get('G', 'k'), 1);
 storage.close();
 fs.rmSync(dir, { recursive: true, force: true });
 
-console.log(`OK — ${providers.length} provider, ${commands.length} + ${modCommands.length} + ${verifyCommands.length} + ${bwCommands.length} + ${passCommands.length} + ${sbCommands.length} + ${sysCommands.length} + ${guildCommands.length} + ${tanyaCommands.length} slash command, event ready = "${Events.ClientReady}", SQLite OK`);
+console.log(`OK — ${providers.length} provider, ${commands.length} + ${modCommands.length} + ${verifyCommands.length} + ${bwCommands.length} + ${passCommands.length} + ${sbCommands.length} + ${sysCommands.length} + ${guildCommands.length} + ${tanyaCommands.length} + ${consentCommands.length} slash command, event ready = "${Events.ClientReady}", SQLite OK`);

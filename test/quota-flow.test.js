@@ -24,7 +24,7 @@ function world(env = {}, providerImpl = () => 'jawaban AI') {
   const killSwitch = createKillSwitch({ storage });
   const trusted = createTrusted({ storage });
   const e = { PUBLIC_USER_RPM: '100', TRUSTED_USER_RPM: '100', OWNER_USER_RPM: '100', ...env };
-  const policy = createPolicy({ storage, killSwitch, trusted, ownerGuildId: OG, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch, trusted, ownerGuildId: OG, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: OG, env: e, now: () => t, log: silent });
   const provider = { id: 'groq-1', type: 'groq', calls: 0 };
   provider.generateReply = async () => { provider.calls++; return providerImpl(provider.calls); };

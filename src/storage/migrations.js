@@ -234,6 +234,22 @@ const MIGRATIONS = [
       ALTER TABLE usage_ledger ADD COLUMN category TEXT;
     `,
   },
+  {
+    version: 11,
+    name: 'consents',
+    sql: `
+      -- Persetujuan ketentuan untuk fitur AI. Satu baris per pengguna. Hanya ID dan metadata persetujuan.
+      -- withdrawn_at terisi saat ditarik; baris dihapus penuh saat pengguna menghapus datanya.
+      CREATE TABLE consents (
+        user_id          TEXT    PRIMARY KEY,
+        terms_version    TEXT    NOT NULL,
+        privacy_version  TEXT    NOT NULL,
+        age_18_confirmed INTEGER NOT NULL CHECK (age_18_confirmed IN (0, 1)),
+        accepted_at      INTEGER NOT NULL,
+        withdrawn_at     INTEGER
+      ) STRICT;
+    `,
+  },
 ];
 
 module.exports = { MIGRATIONS };

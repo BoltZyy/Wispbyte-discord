@@ -165,7 +165,7 @@ test('trusted: tambah/cabut tercatat di audit; has() gagal-ketat; policy memberi
   assert.deepEqual(trusted.add('T1', { actorId: 'OWN' }), { changed: false });
   assert.equal(trusted.has('T1'), true);
   const killSwitch = createKillSwitch({ storage: s.storage });
-  const policy = createPolicy({ storage: s.storage, killSwitch, trusted, ownerGuildId: OG, env: { TRUSTED_USER_RPM: '3', PUBLIC_USER_RPM: '1' }, now: () => T0 });
+  const policy = createPolicy({ requireConsent: false,  storage: s.storage, killSwitch, trusted, ownerGuildId: OG, env: { TRUSTED_USER_RPM: '3', PUBLIC_USER_RPM: '1' }, now: () => T0 });
   assert.equal(policy.evaluate({ guildId: OG, userId: 'T1' }).userTier, 'trusted');
   assert.equal(policy.evaluate({ guildId: OG, userId: 'X' }).userTier, 'member');
   assert.equal(policy.evaluate({ guildId: OG, userId: 'OWN', isOwner: true }).userTier, 'owner');

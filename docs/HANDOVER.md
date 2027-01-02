@@ -462,3 +462,12 @@ Checklist Wispbyte (roadmap 10.4) dan pemeriksaan owner: lihat pesan rilis; ID o
 
 - `src/core/owner.js`: `OWNER_ID` hanya dari env. Kosong = tidak ada owner (fail-closed), dan peringatan dicetak saat start. ID owner tidak boleh tertulis di source; tes `test/owner.test.js` memeriksa ini.
 - Verifikasi: env Wispbyte `OWNER_ID` = ID Discord owner (dikonfirmasi pengguna).
+
+## Persetujuan ketentuan (consent) dan penghapusan data
+
+- Skema v11: tabel `consents` (ID pengguna, versi TERMS/PRIVACY, pernyataan 18+, waktu terima, waktu tarik).
+- Versi ketentuan di `src/core/legal.js` diubah MANUAL saat perubahan material. Mengubahnya membuat semua pengguna harus menyetujui ulang sebelum memakai AI.
+- Gerbang AI (`policy.evaluate` dan `policy.gate`) berlaku untuk SEMUA tier, termasuk owner dan Trusted, dan dicek lagi di setiap percobaan provider. Gerbang tidak berlaku untuk moderasi dan verifikasi.
+- `/terms`: status, terima (tombol dengan versi di customId; versi lama ditolak), dan tarik persetujuan.
+- `/privacy`: ringkasan dan penghapusan dua langkah. Menghapus: consent, buku besar dan penghitung pemakaian pengguna, riwayat percakapan di memori, status Trusted. Tidak menghapus: log moderasi, peringatan, blocklist, audit (catatan audit dibuat tanpa aktor; ID di log lama tetap ada).
+- Tes: `test/consent.test.js`. Tes lain yang tidak menguji consent memakai `requireConsent: false` secara eksplisit.

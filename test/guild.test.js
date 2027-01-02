@@ -37,7 +37,7 @@ function setup(env = {}) {
   const e = { PUBLIC_USER_RPM: '100', ...env };
   const killSwitch = createKillSwitch({ storage });
   const trusted = createTrusted({ storage });
-  const policy = createPolicy({ storage, killSwitch, trusted, ownerGuildId: HOME, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch, trusted, ownerGuildId: HOME, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
   const admin = createGuildAdmin({ storage, ownerId: OWNER, ownerGuildId: HOME, log: silent, now: () => t });
   return { storage, policy, usage, admin, trusted, tick: (ms) => { t += ms; } };

@@ -1,168 +1,169 @@
 # Ovelia
 
-Ovelia is an experimental, open-source Discord bot built for learning, tinkering, and community use. It combines multi-provider AI chat with modular moderation and server-management features.
+Ovelia is an experimental, open-source Discord bot for learning, tinkering, and community fun. It combines multi-provider AI chat with moderation and server tools.
 
-This is a hobby project, not a commercial service. It is provided **as is**, with no promise of uninterrupted availability, ongoing maintenance, support, or future development.
+> **This is a hobby project.** It is provided **"AS IS"**, with no promise of uptime, maintenance, support, or future development. It may change, pause, or be discontinued at any time. Read the source and the latest commits before you run it.
 
-> **Project status:** Features and configuration may change without notice. The project may be paused or discontinued at any time. Check the source and the latest commits before deploying.
+**Ringkasan singkat (Bahasa Indonesia):** Ovelia adalah bot Discord open-source eksperimental untuk belajar dan bersenang-senang. Ini proyek hobi nonkomersial, disediakan apa adanya, tanpa jaminan uptime, pemeliharaan, atau dukungan. Fitur AI mengirim pertanyaan ke penyedia AI pihak ketiga. Baca `PRIVACY.md` dan `TERMS.md` sebelum memakainya. Detail ada di bagian akhir README ini.
 
-## What it includes
+---
+
+## What it does
 
 ### AI
-- Multi-provider routing for Google Gemini, Groq, and OpenRouter.
-- Provider fallback, request timeouts, health checks, and circuit-breaker behavior.
-- Local request categorization to prioritize lighter or stronger models.
-- Optional Gemini Decisions API integration (disabled by default).
-- Image input (Vision) with validation and download limits.
-- Persistent usage accounting, configurable quotas, and global/provider kill switches.
-- Owner, trusted, public, and blocked access policies, plus per-server authorization controls.
+- Routes requests across **Google Gemini**, **Groq**, and **OpenRouter**, with fallback when a provider or model fails.
+- Per-provider health tracking and cooldowns (circuit breaker), plus a per-message attempt limit.
+- Local request categories (simple, general, complex, coding, vision) decide which models are tried first.
+- **Vision:** JPEG, PNG, and WebP images are validated and downloaded under strict limits. Enabled only in the owner's server and authorised servers.
+- **Gemini Decisions** (optional, off by default): a classification call that can run in *shadow* mode (logged, does not change routing) or *active* mode.
+- Daily quotas per user, per server, and globally, plus a global provider-attempt budget and a persistent kill switch (pause, public shutdown, global shutdown, per-provider disable).
 
-### Discord and moderation
-- Slash-command AI entry point: `/tanya`.
-- Prefix/mention-based AI entry points, subject to the configured policy.
-- Verification workflows.
-- Warning and moderation configuration commands.
-- Banned-word rules, message filtering, challenge/pass flows.
-- Softban verification workflow.
-- SQLite-backed audit records and compressed database backups.
+### Discord
+- Prefix and mention AI entry points (`!tanya` by default) and the `/tanya` slash command, both using the same policy and quota path.
+- `/terms` to read and accept the terms before using AI features (or withdraw consent), and `/privacy` to see what is deleted and to delete your data.
+- Server authorisation (`/guild`): servers can be authorised, disabled, or set back to public. Bot owner only.
+- Moderation and server tools: warnings, modlog, banned-word rules, message filtering with challenge/pass flows, verification workflows, and softban verification.
+- Compressed database backups (`/backup`, plus an optional daily schedule) posted to a Discord backup channel that the owner configures with `/modconfig backup-channel`. **Anyone who can read that channel can read the backups, so keep it private.** Keeping it private is the responsibility of the operator; the bot does not check channel privacy.
 
-The exact feature set and availability depend on the current source, environment configuration, Discord permissions, and third-party provider availability. Some workflows may require live testing in a Discord server.
+The exact feature set depends on the source you run, your environment variables, Discord permissions, and provider availability. Test in a controlled server before you rely on any feature.
 
-## Tech stack
+---
 
-- Node.js **22.16.0 or newer** (see `package.json`).
-- discord.js.
-- Google GenAI SDK, Groq SDK, and OpenAI SDK (used for compatible provider APIs).
-- Built-in `node:sqlite` storage.
-- Node.js built-in test runner.
+## Access model
+
+| Tier | Who | AI access |
+|---|---|---|
+| Owner | The user whose ID is `OWNER_ID` | Yes. Higher per-minute limit, and no per-user daily quota. Still subject to global limits and the kill switch. |
+| Trusted | Users added with `/system trusted-add` | Yes. No per-user daily quota. |
+| Authorised server | Servers marked with `/guild authorize` | Yes, with a per-server daily quota. Vision is allowed. |
+| Public server | Any other server | Only if `PUBLIC_ACCESS=1` (default). Small per-user and per-server daily quotas. No Vision. |
+| Disabled server | Servers set with `/guild disable` | No. The bot stays silent there. |
+| DM | Direct messages | No AI. |
+
+The **owner's server** (`OWNER_GUILD_ID`) is treated as owner-tier for server-level limits.
+
+---
 
 ## Getting started
 
-### 1. Clone
+### Requirements
+- **Node.js 22.16.0 or newer** (see `engines` in `package.json`). Node's built-in `node:sqlite` module is used for storage.
+- A Discord application with a bot token.
+- At least one AI provider key, if you want AI features.
 
+### 1. Clone and install
 ```bash
 git clone https://github.com/BoltZyy/Wispbyte-discord.git
 cd Wispbyte-discord
-```
-
-### 2. Install dependencies
-
-```bash
 npm install
 ```
 
-### 3. Configure environment
+### 2. Configure
+Create a `.env` file in the project root, or set these in your hosting panel.
 
-Create a `.env` file or configure environment variables in your hosting panel. At minimum, provide the Discord bot token and the provider API keys you intend to use.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | Yes | Discord bot token. (`Discord_token` is also read.) |
+| `OWNER_ID` | Yes, for owner commands | Discord user ID of the bot owner. There is **no default**; if unset, no one is owner and owner commands are refused. |
+| `OWNER_GUILD_ID` | Recommended | Your main server ID. Backups work only here. Server-level limits for this server are not applied. |
+| `GEMINI_KEY_1`, `GEMINI_KEY_2` | For Gemini | Google AI Studio API keys. (`Gemini_API`, `Gemini_API_2` are also read.) |
+| `GROQ_KEY` | For Groq | Groq API key. (`Groq_API` is also read.) |
+| `OPENROUTER_KEY` | For OpenRouter | OpenRouter API key. (`Openrouter_API` is also read.) |
+| `COMMAND_PREFIX` | No | Text trigger for AI. Default `!tanya`. |
+| `SYSTEM_PROMPT` or `Personality` | No | Custom system prompt. |
+| `DB_PATH` | No | SQLite file path. Default `data/ovelia.sqlite`. |
+| `PUBLIC_ACCESS` | No | `1` (default) lets public servers use AI with small limits. `0` makes non-authorised servers silent. |
+| `REPO_URL` | No | Repository link shown in "quota reached" messages. Use `http(s)` only. |
 
-Common variable names supported by the current code include:
+Optional tuning variables (quotas, timeouts, routing, Vision limits, Decisions, backups) are listed in `.env.example`. Defaults are safe for a small hobby deployment. Do not assume you must set them.
 
-| Variable | Purpose |
-| --- | --- |
-| `DISCORD_TOKEN` | Discord bot token |
-| `GEMINI_KEY_1`, `GEMINI_KEY_2` | Google Gemini API keys |
-| `GROQ_KEY` | Groq API key |
-| `OPENROUTER_KEY` | OpenRouter API key |
-| `OWNER_ID` | Discord user ID of the bot operator |
-| `OWNER_GUILD_ID` | Primary/owner guild ID |
-| `COMMAND_PREFIX` | Prefix AI trigger (default is configured in source) |
-| `DB_PATH` | SQLite database path |
-| `PUBLIC_ACCESS` | Public access launch switch |
-| `REPO_URL` | Repository URL used in quota-related guidance |
+**Keep secrets private.** Never commit tokens, API keys, `.env`, the `data/` folder, or backups to Git.
 
-Additional optional variables configure model selection, limits, routing, backups, and provider metadata. Check `src/config/env.js` and the relevant source modules for the exact current names and defaults. Do not assume every optional variable is required.
-
-**Keep secrets private.** Never commit Discord tokens, API keys, database files, runtime configuration, or other credentials to Git.
-
-### 4. Run
-
+### 3. Run
 ```bash
-npm start
+npm start        # production
+npm run dev      # restarts on file changes
 ```
 
-Development mode:
-
+### 4. Test
 ```bash
-npm run dev
+npm test         # unit and integration tests (no Discord connection needed)
+npm run smoke    # checks real dependencies and command definitions
 ```
 
-### 5. Test
+Tests do not replace a live test in a real server.
 
-```bash
-npm test
-npm run smoke
-```
+### 5. Set up the backup channel (optional)
 
-The smoke test uses installed dependencies and does not require connecting the bot to Discord. Tests and smoke checks do not replace a controlled live-server test.
+In your main server (the one set as `OWNER_GUILD_ID`), create a **private** text channel and run `/modconfig backup-channel` to select it. Backups are sent there by `/backup` (owner only) and by the daily schedule. Backups are limited in size by `BACKUP_MAX_MB` (default 8); larger databases fail to send and are logged.
 
-## Project layout
+### 6. Invite the bot
+Invite it with the `bot` and `applications.commands` scopes. Give only the Discord permissions your features need.
 
-```text
-.
-├── index.js
-├── src/
-│   ├── ai/          # Providers, routing, policy, vision, usage
-│   ├── config/      # Environment configuration
-│   ├── core/        # Shared logic and utilities
-│   ├── discord/     # Commands, interactions, moderation
-│   └── storage/     # SQLite, repositories, backups
-├── scripts/         # Smoke-test helpers
-├── test/            # Automated tests and fixtures
-├── docs/
-│   └── HANDOVER.md  # Detailed technical handover (may contain historical status)
-├── package.json
-└── README.md
-```
+---
 
-## Hosting
+## Privacy, terms, and licence
 
-Ovelia can run as a persistent Node.js process on a host that supports the required Node.js version and SQLite runtime. The project has been developed with Wispbyte hosting in mind, but hosting configuration, availability, resource limits, and deployment behavior are controlled by the hosting provider.
+- **[PRIVACY.md](PRIVACY.md)** describes what data the instance processes, where AI requests go, how long data is kept, and where backups go. **Read it before enabling AI features.** Google's free tier may use content and involve human review. Do not send sensitive information to the bot.
+- **[TERMS.md](TERMS.md)** describes the terms of use of the instance operated by the project maintainer.
+- **[LICENSE](LICENSE)**: MIT License.
 
-See [Wispbyte's website](https://wispbyte.com/) and review its current terms before deploying.
+**If you run a fork or your own instance, you must write your own privacy policy and terms.** Those documents describe only the instance operated by the maintainer. You are responsible for your own data processing, provider choices, and compliance with applicable law.
 
-## Third-party services and policies
+---
 
-Ovelia can send requests or data to third-party services depending on enabled features and configuration. Users and operators should review the applicable terms and privacy documentation themselves:
+## Project status, maintenance, and support
 
-- [Google AI Studio / Gemini API Terms](https://ai.google.dev/gemini-api/terms)
-- [Google AI Studio Terms](https://aistudio.google.com/terms)
-- [Groq Services Agreement](https://console.groq.com/docs/legal/services-agreement)
-- [OpenRouter Terms of Service](https://openrouter.ai/terms)
-- [Wispbyte](https://wispbyte.com/)
+Ovelia is a personal, non-commercial project built for learning and fun.
 
-Third-party terms, model/provider policies, availability, and data-handling practices may change. A provider may have additional terms for particular models or features. Listing a service here is informational and does not mean every integration is enabled in every deployment.
+- **No maintenance guarantee.** Development may stop, pause, or be abandoned at any time.
+- **No bug-fix guarantee.** Bugs, unexpected behaviour, downtime, and incompatibility with dependency or third-party changes can happen.
+- **No support guarantee.** For ordinary setup or usage questions, check this README and the source first.
+- **Contributions are welcome** through forks, issues, and pull requests, under the MIT License. The maintainer is not obliged to accept, review, or answer any of them.
 
-Users are encouraged to read the relevant policies before using Ovelia. Users are responsible for providing truthful information when asked to make an eligibility or consent declaration and for complying with applicable third-party terms. This does **not** remove responsibilities that applicable law or a provider agreement places on the project operator.
+**Contact:** Discord **@boltz4_v** (direct message). Use it for important privacy questions, security vulnerabilities, and serious problems that endanger an instance or user data. This is **not** a support service, and there is no guarantee of a response or a fix. Critical security reports get priority when the maintainer is available.
 
-## Privacy and data
-
-Ovelia uses Discord data and may process prompts, conversation context, and image attachments when AI features are invoked. It also stores operational information such as server settings, moderation records, usage counters, and audit metadata in SQLite. Depending on configuration, requests may be sent to enabled AI providers.
-
-Operators deploying their own instance are responsible for configuring it appropriately, securing credentials and stored data, reviewing provider terms, and publishing any privacy disclosures required for their deployment. Do not send secrets or sensitive personal information in prompts.
-
-This README is not a complete privacy policy. The actual data processed depends on the deployed version and its configuration.
-
-## Open source, contributions, and project scope
-
-Ovelia is shared so people can inspect it, learn from it, experiment, and make their own forks under the MIT License.
-
-This is a personal, non-commercial hobby project. There is no commitment to:
-- keep the project online or actively maintained;
-- provide technical support or respond to every issue;
-- fix every bug or implement feature requests;
-- review or accept pull requests;
-- preserve compatibility with every provider, model, Discord API version, or hosting platform.
-
-Contributions and community forks are welcome, but they are voluntary. The maintainer may accept, decline, or leave contributions and requests unanswered. Fork maintainers are responsible for their own changes, deployments, and services.
-
-For ordinary setup or usage questions, check this README and the source first. For important security issues or serious privacy concerns, use the maintainer contact listed on the GitHub profile. No response-time guarantee is made.
+---
 
 ## Disclaimer
 
-Ovelia is provided **“AS IS”**, without warranties or conditions of any kind, express or implied, to the extent permitted by applicable law. The maintainer does not guarantee that Ovelia will be error-free, secure in every environment, accurate, available, or fit for a particular purpose.
+Ovelia is provided **"AS IS"**, without warranty of any kind, express or implied, to the extent permitted by applicable law. It is not guaranteed to be error-free, accurate, secure in every environment, available, or fit for a particular purpose. AI answers can be wrong. Do not rely on them for medical, legal, or financial decisions.
 
-Use it at your own discretion. Operators should review the code and test changes before deploying them. Nothing in this README excludes liability or obligations that cannot lawfully be excluded.
+Operators are responsible for the instances they run: their configuration, provider choices, data, and compliance with applicable law. Nothing in this README removes liability or obligations that cannot lawfully be excluded.
 
-## License
+---
 
-Licensed under the [MIT License](LICENSE). Copyright (c) 2027 BoltZyy.
+## Hosting
+
+Ovelia runs as a persistent Node.js process with a local SQLite file. It has been developed with [Wispbyte](https://wispbyte.com/) in mind. Hosting, resource limits, and availability are controlled by your host. Review its terms before deploying.
+
+Project layout:
+
+```text
+index.js          entry point
+src/ai/           providers, routing, policy, quotas, vision, health, kill switch
+src/discord/      commands, interactions, moderation, verification
+src/storage/      SQLite schema, repositories, backups
+src/config/       environment loading
+src/core/         shared utilities
+scripts/          smoke-test helpers
+test/             automated tests
+docs/HANDOVER.md  detailed technical notes (may include historical status)
+```
+
+---
+
+## Ringkasan Bahasa Indonesia
+
+**Apa ini?** Bot Discord open-source eksperimental untuk belajar dan bersenang-senang. Menggabungkan chat AI dari beberapa penyedia (Gemini, Groq, OpenRouter) dengan fitur moderasi dan manajemen server.
+
+**Status:** proyek hobi nonkomersial, disediakan apa adanya (AS IS). Tidak ada jaminan uptime, pemeliharaan, dukungan, atau pengembangan fitur. Proyek dapat dihentikan kapan saja.
+
+**Sebelum memakai:**
+- Baca `PRIVACY.md`. Pertanyaan AI dikirim ke penyedia pihak ketiga, termasuk tier gratis Google yang dapat dibaca peninjau manusia. Jangan kirim data sensitif.
+- Fitur AI ditujukan untuk pengguna berusia 18 tahun ke atas. Ini pernyataan diri, tidak diverifikasi bot.
+- Jika Anda menjalankan fork sendiri, Anda wajib menulis kebijakan privasi dan ketentuan Anda sendiri.
+
+**Cadangan:** dikirim ke channel Discord privat yang diatur owner dengan `/modconfig backup-channel`. Siapa pun yang bisa membaca channel itu bisa membaca cadangannya. Menjaga keamanan channel adalah tanggung jawab operator.
+
+**Kontak:** Discord **@boltz4_v** (DM), untuk masalah privasi penting, kerentanan keamanan, dan masalah serius. Ini bukan layanan dukungan. Pertanyaan umum: baca README ini dulu.

@@ -32,7 +32,7 @@ function world({ env = {}, fetchImpl, decisionMode = 'shadow', routerEnabled = t
   storage.guilds.setStatus(G, 'authorized', { actorId: 'OWN' });
   const t = Date.UTC(2026, 11, 30, 12);
   const e = { PUBLIC_USER_RPM: '100', DECISIONS_MODE: decisionMode, ...env };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: HOME, env: e, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: HOME, env: e, now: () => t, log: silent });
   const health = createHealth({ now: () => t, log: silent });
   const fetchCalls = [];
@@ -184,7 +184,7 @@ test('gambar (vision): permintaan bergambar TIDAK pernah dikirim ke Decisions', 
   const img = { mimeType: 'image/png', data: Buffer.from('x'), bytes: 1, width: 1, height: 1 };
   const fresh = createAsk({
     providers: [{ id: 'gemini-1', type: 'gemini', generateReply: async () => 'ok' }],
-    policy: createPolicy({ storage: w.storage, killSwitch: createKillSwitch({ storage: w.storage }), ownerGuildId: HOME, env: { PUBLIC_USER_RPM: '100' }, now: () => w.t }),
+    policy: createPolicy({ requireConsent: false,  storage: w.storage, killSwitch: createKillSwitch({ storage: w.storage }), ownerGuildId: HOME, env: { PUBLIC_USER_RPM: '100' }, now: () => w.t }),
     usage: w.usage, modelConfig: { activeProviderType: null, activeModelId: null }, systemPrompt: 'x', health: w.health,
     decisions: w.decisions, log: logger,
   });

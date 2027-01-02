@@ -24,7 +24,7 @@ const runSmoke = (dir) => spawnSync(process.execPath, ['-r', './scripts/smoke-st
 test('smoke: skrip smoke lolos dengan stub berbentuk JSON discord.js', () => {
   const r = runSmoke(copyProject());
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  assert.match(r.stdout, /^OK — 4 provider, 11 \+ 5 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 slash command/m);
+  assert.match(r.stdout, /^OK — 4 provider, 11 \+ 5 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 \+ 1 \+ 2 slash command/m);
 });
 test('smoke: daftar subcommand yang usang TERDETEKSI (jaring pengaman benar-benar bekerja)', () => {
   const dir = copyProject();

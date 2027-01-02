@@ -141,7 +141,7 @@ test('ask: semua provider cooldown -> pesan pemulihan dan kuota kembali (tidak a
   const storage = initStorage({ dbPath: path.join(dir, 'h.sqlite'), log: silent });
   const t = Date.UTC(2026, 11, 30, 12);
   const env = { PUBLIC_USER_RPM: '100', PUBLIC_USER_DAILY_LIMIT: '1' };
-  const policy = createPolicy({ storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env, now: () => t });
+  const policy = createPolicy({ requireConsent: false,  storage, killSwitch: createKillSwitch({ storage }), ownerGuildId: 'HOME', env, now: () => t });
   const usage = createUsage({ storage, ownerGuildId: 'HOME', env, now: () => t, log: silent });
   const provider = fake('groq-1', 'groq', () => { throw err(429); });
   const health = createHealth({ log: silent });

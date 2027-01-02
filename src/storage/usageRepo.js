@@ -74,6 +74,13 @@ function createUsageRepo(db) {
         WHERE day = ? AND status IN ('reserved', 'success', 'failed') GROUP BY c`).all(d)) byCategory[r.c] = r.n;
       return { byStatus, byGuild, attempts, byCategory, images: { requests: img.n, bytes: img.bytes } };
     },
+    /** Menghapus buku besar dan penghitung per-pengguna (bukan penghitung server/global). */
+    deleteUser(userId) {
+      const id = String(userId);
+      const l = db.prepare('DELETE FROM usage_ledger WHERE user_id = ?').run(id).changes;
+      const c = db.prepare("DELETE FROM usage_daily WHERE scope IN ('user', 'user_home') AND id = ?").run(id).changes;
+      return { ledger: l, counters: c };
+    },
     prune({ countersBeforeDay, ledgerBeforeTs }) {
       const a = db.prepare('DELETE FROM usage_daily WHERE day < ?').run(String(countersBeforeDay)).changes;
       const b = db.prepare('DELETE FROM usage_ledger WHERE created_at < ?').run(Number(ledgerBeforeTs)).changes;
