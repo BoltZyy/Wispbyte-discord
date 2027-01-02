@@ -44,7 +44,7 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
     // Routing lokal: kategori hanya mengubah URUTAN model yang sudah diizinkan (override manual dihormati).
     const { category, reason } = classifyRequest({ userMessage, imageCount });
     const plan = routePlanByCategory(basePlan, category, { enabled: routerEnabled, manual: Boolean(modelConfig?.activeProviderType) });
-    log.log(`[Router] kategori=${category} (${reason})${routerEnabled ? '' : ' [router nonaktif]'}`);
+    log.log(`[Router] kategori=${category} (${reason}) tier=${decision.guildTier}${routerEnabled ? '' : ' [router nonaktif]'}`);
     const weight = hasImages ? VISION_WEIGHT : 1;
     const reservation = usage.reserve({ guildId, userId, entry, guildTier: decision.guildTier, userTier: decision.userTier, weight, imageCount, category });
     if (!reservation.ok) return { ok: false, quota: reservation.reason, weight, message: null };
@@ -55,7 +55,7 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
     ticket.done = true;
     const { decision, reservation, channelId, userId } = ticket;
     let { plan } = ticket;
-    let decisionNote = null;
+    let attemptStartedAt = Date.now();
     const attemptLog = []; // hanya metadata percobaan: provider, model, hasil. Tanpa isi pesan.
     let images = [];
     let imageBytes = 0;
@@ -69,20 +69,31 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
         if (plan.length === 0) throw new VisionError('no_model', '🖼️ Tidak ada model yang bisa memproses gambar sebesar itu saat ini.');
       }
       // Gemini Decisions: hanya tanpa gambar, hanya dalam cakupan, dan tidak pernah melempar.
-      if (decisions && decisions.enabled && ticket.imageCount === 0 && decisions.inScope(decision.guildTier)) {
+      // Setiap permintaan selalu menghasilkan SATU status yang bisa dibaca di log (lihat decisionStatus).
+      let decisionStatus;
+      if (!decisions || !decisions.enabled) {
+        decisionStatus = 'off';
+      } else if (ticket.imageCount > 0) {
+        decisionStatus = 'skip:gambar';
+      } else if (!decisions.inScope(decision.guildTier)) {
+        decisionStatus = `skip:cakupan(${decision.guildTier})`;
+      } else {
         const d = await decisions.classify(userMessage);
         if (d.ok) {
           const agree = d.category === ticket.category;
           usage.bump(agree ? 'agree' : 'differ');
-          decisionNote = `${decisions.mode} lokal=${ticket.category} decision=${d.category} conf=${d.confidence.toFixed(2)}`;
+          decisionStatus = `${decisions.mode}:${agree ? 'sepakat' : 'beda'} decision=${d.category} conf=${d.confidence.toFixed(2)}`;
           if (decisions.mode === 'active') {
             plan = routePlanByCategory(ticket.basePlan, d.category, { enabled: ticket.routerOn, manual: ticket.manual });
+            decisionStatus += ' (dipakai untuk routing)';
           }
         } else {
           usage.bump('fallback');
+          decisionStatus = `fallback:${d.reason}${d.confidence !== undefined ? ` conf=${d.confidence.toFixed(2)}` : ''}`;
         }
       }
-      if (decisionNote) log.log(`[Decisions] ${decisionNote}`);
+      // Satu baris per permintaan: tier, kategori lokal, dan status Decisions (termasuk alasan bila dilewati).
+      log.log(`[Decisions] tier=${decision.guildTier} lokal=${ticket.category} status=${decisionStatus}`);
 
       const notes = await getContextNotes();
       result = await generateWithFallback(
@@ -90,7 +101,7 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
         conv.get(channelId, userId), userMessage,
         ({ providerId: pid, modelId: mid, attempt, error }) => {
           if (error) {
-            console.warn(`[AI] Attempt #${attempt} via "${pid}/${mid}" failed${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
+            console.warn(`[AI] Attempt #${attempt} via "${pid}/${mid}" failed after ${Date.now() - attemptStartedAt}ms${error.status ? ` [HTTP ${error.status}]` : ''}: ${error.message}`);
             const last = attemptLog[attemptLog.length - 1];
             if (last) { last.ok = false; last.status = error.status || error.code || 'error'; }
           } else {
@@ -100,6 +111,7 @@ function createAsk({ providers, policy, usage, modelConfig, systemPrompt, health
         },
         {
           beforeAttempt: (attempt) => {
+            attemptStartedAt = Date.now();
             const gate = policy.gate(decision)(attempt);
             if (gate === false) return false; // provider dinonaktifkan: dilewati, tidak dihitung
             if (!usage.takeAttempt()) { // anggaran percobaan global habis: hentikan rantai

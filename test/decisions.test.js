@@ -87,7 +87,7 @@ test('shadow: routing TETAP lokal; kesepakatan dihitung; keputusan tercatat di l
   assert.equal(r.ok, true);
   assert.equal(counts(w).agree, 1);
   assert.equal(counts(w).calls, 1);
-  assert.ok(captured.logs.some((l) => /\[Decisions\] shadow lokal=simple decision=simple conf=0\.95/.test(l)));
+  assert.ok(captured.logs.some((l) => /\[Decisions\] tier=authorized lokal=simple status=shadow:sepakat decision=simple conf=0\.95/.test(l)));
   assert.ok(!captured.logs.some((l) => l.includes('halo') && l.includes('Decisions')), 'isi pesan tidak dicatat');
 });
 
@@ -209,4 +209,37 @@ test('kerahasiaan: key dan isi pesan tidak muncul di log, ledger, atau riwayat',
   const blob = JSON.stringify(captured.logs) + JSON.stringify(w.storage.usage.getLedger(1));
   assert.ok(!blob.includes(KEY), 'key tidak bocor');
   assert.ok(!blob.includes('pesan rahasia 123'), 'isi pesan tidak bocor');
+});
+
+test('log status: setiap permintaan punya alasan yang jelas (off, cakupan, gambar, fallback)', async () => {
+  const off = world({ decisionMode: 'off' });
+  await off.run({ userMessage: 'halo' });
+  assert.ok(captured.logs.some((l) => l.includes('status=off')));
+
+  captured.logs.length = 0;
+  const pub = world();
+  await pub.run({ guildId: PUB, userMessage: 'halo' });
+  assert.ok(captured.logs.some((l) => l.includes('tier=public') && l.includes('status=skip:cakupan(public)')));
+
+  captured.logs.length = 0;
+  const cap = world({ env: { DECISIONS_DAILY_LIMIT: '1' } });
+  await cap.run({ userMessage: 'satu' });
+  await cap.run({ userMessage: 'dua' });
+  assert.ok(captured.logs.some((l) => l.includes('status=fallback:cap')), 'anggaran habis terlihat di log');
+
+  captured.logs.length = 0;
+  const cool = world({ fetchImpl: async () => resp(429, { error: { message: 'quota' } }) });
+  await cool.run({ userMessage: 'satu' });
+  await cool.run({ userMessage: 'dua' });
+  assert.ok(captured.logs.some((l) => l.includes('status=fallback:http_429')));
+  assert.ok(captured.logs.some((l) => l.includes('status=fallback:cooldown')), 'cooldown terlihat di log');
+});
+
+test('log: tidak ada isi pesan dan tidak ada key di baris status', async () => {
+  captured.logs.length = 0;
+  const w = world({ fetchImpl: async () => resp(200, okBody('simple', 0.9)) });
+  await w.run({ userMessage: 'rahasia 987' });
+  const lines = captured.logs.filter((l) => l.includes('[Decisions]'));
+  assert.ok(lines.length >= 1);
+  assert.ok(lines.every((l) => !l.includes('rahasia 987') && !l.includes(KEY)));
 });

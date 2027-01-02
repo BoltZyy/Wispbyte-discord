@@ -456,3 +456,4 @@ Checklist Wispbyte (roadmap 10.4) dan pemeriksaan owner: lihat pesan rilis; ID o
 - Kerahasiaan: key hanya di header; tidak masuk URL, log, error, atau ledger; isi pesan tidak dicatat.
 - Keterbatasan: di mode active, kolom `category` di buku besar masih kategori lokal (tidak diperbarui). Tidak ada skema baru (hitungan memakai `usage_daily`).
 - Tes: `test/decisions.test.js` (17 tes). Sandbox: 338/338 lulus.
+- Log per permintaan (tahap log-transparan): `[Router] kategori=... tier=...` dan `[Decisions] tier=... lokal=... status=...` dengan status `off`, `skip:cakupan(<tier>)`, `skip:gambar`, `shadow|active:sepakat|beda decision=... conf=...`, atau `fallback:<alasan>` (`cap`, `cooldown`, `timeout`, `http_<kode>`, `low_confidence`, `bad_shape`, dll.). Percobaan provider menampilkan durasi: `failed after <ms>ms`.
