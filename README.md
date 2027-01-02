@@ -1,4 +1,4 @@
-## placeholder apparently 
+## placeholder apparently (OUTDATED)
 # not currently maintained as my life got busier, but maybe I'll continue it later
 
 Ovelia
