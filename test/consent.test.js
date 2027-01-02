@@ -19,6 +19,7 @@ Module._load = function (request, ...rest) {
     // Harus fungsi biasa (bukan arrow) karena kode memanggilnya dengan `new`.
     function B() { const d = { children: [] }; const p = new Proxy({}, { get(_t, k) {
       if (k === 'data') return d; if (k === 'addComponents') return (...c) => { d.children.push(...c); return p; };
+      const m = /^set(\w+)$/.exec(String(k)); if (m) return (v) => { d[m[1]] = v; return p; };
       return () => p; } }); return p; }
     return { SlashCommandBuilder: B, ActionRowBuilder: B, ButtonBuilder: B, ButtonStyle: { Danger: 4, Secondary: 2, Success: 3 }, MessageFlags: { Ephemeral: 64 } };
   }
@@ -143,19 +144,22 @@ test('database gagal: status db, AI ditolak (fail-closed)', () => {
   assert.equal(w.aiPrepare('U1').ok, false);
 });
 
-test('/terms dan /privacy menampilkan status dan tombol yang sesuai', async () => {
+test('/terms dan /privacy menampilkan status, tombol, dan tautan dokumen yang bisa diklik', async () => {
   const w = world();
   const t1 = slash('U1', 'terms');
   await w.consent.handle(t1);
-  assert.match(t1.replies[0].content, /belum menyetujui/);
+  assert.match(t1.replies[0].content, /Belum menyetujui \/ Not yet accepted/);
+  assert.match(t1.replies[0].content, /\[Baca Terms of Use\]\(https:\/\/github\.com\/BoltZyy\/Wispbyte-discord\/blob\/main\/TERMS\.md\)/);
+  assert.ok(t1.replies[0].components[0].data.children.some((b) => b.data.CustomId === `cns:accept:${TERMS_VERSION}:${PRIVACY_VERSION}`), 'tombol setuju ada');
   const p1 = slash('U1', 'privacy');
   await w.consent.handle(p1);
-  assert.match(p1.replies[0].content, /Hapus data saya/);
-  assert.match(p1.replies[0].content, /Dihapus:|Deleted:/);
+  assert.match(p1.replies[0].content, /\[Baca Privacy Policy\]\(https:\/\/github\.com\/BoltZyy\/Wispbyte-discord\/blob\/main\/PRIVACY\.md\)/);
+  assert.ok(p1.replies[0].components[0].data.children.some((b) => b.data.CustomId === 'cns:delete-ask'), 'tombol hapus data ada');
   await w.consent.handle(button('U1', acceptId));
   const t2 = slash('U1', 'terms');
   await w.consent.handle(t2);
-  assert.match(t2.replies[0].content, /disetujui|accepted/);
+  assert.match(t2.replies[0].content, /Sudah menyetujui/);
+  assert.ok(t2.replies[0].components[0].data.children.some((b) => b.data.CustomId === 'cns:withdraw'), 'tombol tarik persetujuan ada');
 });
 
 test('hapus data: dua langkah (konfirmasi); menghapus consent, riwayat pemakaian, memori, dan Trusted; log moderasi tetap', async () => {
